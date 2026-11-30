@@ -969,17 +969,24 @@
       const reg = getReg()[courseId];
       draftSel = {};
       if (c) {
-        c.components.forEach(comp => {
-          if (reg && reg[comp.key]) {
-            draftSel[comp.key] = reg[comp.key];
+        if (reg) {
+          c.components.forEach(comp => {
+            if (reg[comp.key]) draftSel[comp.key] = reg[comp.key];
+          });
+        } else {
+          // Pre-select the best mutually conflict-free combination across all components
+          const combo = pickBestSectionCombo(c, getReg());
+          if (combo) {
+            draftSel = { ...combo.map };
           } else {
-            // Pre-select the best non-conflicting section in draft (user still clicks Register!)
-            const open = comp.sections
-              .filter(s => !getConflict(courseId, comp.key, s, false))
-              .sort((a, b) => evaluateSectionFit(courseId, b).score - evaluateSectionFit(courseId, a).score);
-            if (open.length) draftSel[comp.key] = open[0].id;
+            c.components.forEach(comp => {
+              const open = comp.sections
+                .filter(s => !getConflict(courseId, comp.key, s, true))
+                .sort((a, b) => evaluateSectionFit(courseId, b).score - evaluateSectionFit(courseId, a).score);
+              if (open.length) draftSel[comp.key] = open[0].id;
+            });
           }
-        });
+        }
       }
       renderAll();
       if (fromMobile && typeof window !== 'undefined' && window.innerWidth < 1024) {
@@ -1060,15 +1067,15 @@
       return false;
     }
 
-    function pickBestSectionCombo(course, simReg) {
-      let best = null;
+    function getValidCombos(course, simReg) {
+      const combos = [];
       const chosen = {};
       const allSessions = [];
 
       function search(idx) {
         if (idx === course.components.length) {
           const fit = evaluateSectionFit(course.id, { sessions: allSessions }, simReg);
-          if (!best || fit.score > best.score) best = { map: { ...chosen }, score: fit.score };
+          combos.push({ map: { ...chosen }, score: fit.score });
           return;
         }
         const comp = course.components[idx];
@@ -1084,7 +1091,12 @@
         }
       }
       search(0);
-      return best;
+      combos.sort((a, b) => b.score - a.score);
+      return combos;
+    }
+
+    function pickBestSectionCombo(course, simReg) {
+      return getValidCombos(course, simReg)[0] || null;
     }
 
     function autoFillRemaining() {
@@ -1093,36 +1105,67 @@
         return showToast('Register at least 3 courses first to Auto-Fill!');
       }
 
-      const simReg = JSON.parse(JSON.stringify(reg));
+      let simReg = JSON.parse(JSON.stringify(reg));
       const added = [];
       const blocked = [];
       let curCredits = getTotalCredits(simReg);
       const TARGET_CREDITS = 32;
+
+      // 1. Collect missing eligible Mandatory Y2 Spring courses + at most 1 Kazakh course
+      const mandQueue = MANDATORY_CORE
+        .map(id => COURSES.find(c => c.id === id))
+        .filter(c => c && !simReg[c.id] && getEligibility(c, simReg).ok);
+
+      if (!KAZAKH_IDS.some(id => simReg[id]) && !taken.includes('KAZ 300')) {
+        const kazCourse = KAZAKH_IDS
+          .map(id => COURSES.find(c => c.id === id))
+          .find(c => c && getEligibility(c, simReg).ok);
+        if (kazCourse) mandQueue.push(kazCourse);
+      }
+
+      // Order by fewest open combinations first (MRV) and backtrack so greedy early choices don't block later mandatory classes
+      mandQueue.sort((a, b) => getValidCombos(a, simReg).length - getValidCombos(b, simReg).length);
+      let bestSol = { count: -1, score: -Infinity, reg: JSON.parse(JSON.stringify(simReg)), credits: curCredits, added: [] };
+      let nodes = 0;
+
+      function solveMand(idx, workReg, cred, placed, totalSc) {
+        if (placed.length > bestSol.count || (placed.length === bestSol.count && totalSc > bestSol.score)) {
+          bestSol = { count: placed.length, score: totalSc, reg: JSON.parse(JSON.stringify(workReg)), credits: cred, added: [...placed] };
+        }
+        if (idx >= mandQueue.length || nodes >= 200) return;
+        nodes++;
+        const c = mandQueue[idx];
+        if (cred + c.ects <= MAX_CREDITS && getEligibility(c, workReg).ok) {
+          const opts = getValidCombos(c, workReg).slice(0, 8);
+          for (const opt of opts) {
+            workReg[c.id] = opt.map;
+            placed.push(c.id);
+            solveMand(idx + 1, workReg, cred + c.ects, placed, totalSc + opt.score);
+            placed.pop();
+            delete workReg[c.id];
+          }
+        }
+        solveMand(idx + 1, workReg, cred, placed, totalSc);
+      }
+      if (mandQueue.length) {
+        solveMand(0, JSON.parse(JSON.stringify(simReg)), curCredits, [], 0);
+        simReg = bestSol.reg;
+        curCredits = bestSol.credits;
+        added.push(...bestSol.added);
+      }
+      mandQueue.forEach(c => { if (!simReg[c.id]) blocked.push(c.id); });
 
       const tryAddCourse = (c) => {
         if (!c || simReg[c.id]) return false;
         if (!getEligibility(c, simReg).ok) return false;
         if (curCredits + c.ects > MAX_CREDITS) return false;
         const combo = pickBestSectionCombo(c, simReg);
-        if (!combo) {
-          if (c.importance === 'mandatory') blocked.push(c.id);
-          return false;
-        }
+        if (!combo) return false;
         simReg[c.id] = combo.map;
         curCredits += c.ects;
         added.push(c.id);
         return true;
       };
-
-      // 1. Prioritize remaining Mandatory Y2 Spring courses (up to MAX_CREDITS = 36)
-      MANDATORY_CORE.forEach(id => tryAddCourse(COURSES.find(c => c.id === id)));
-
-      // Include at most 1 Kazakh course if not already satisfied
-      if (!KAZAKH_IDS.some(id => simReg[id]) && !taken.includes('KAZ 300')) {
-        for (const kid of KAZAKH_IDS) {
-          if (tryAddCourse(COURSES.find(c => c.id === kid))) break;
-        }
-      }
 
       // 2. Fill remaining credit needs up to TARGET_CREDITS (32 ECTS) using Later Core -> Tech -> NatSci -> SS/Open
       const electiveQueue = COURSES.filter(c =>
