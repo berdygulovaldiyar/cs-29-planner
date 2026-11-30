@@ -75,10 +75,15 @@
           class="px-2.5 py-1.5 rounded-lg font-bold text-[11px] border transition bg-slate-100 text-slate-400 border-slate-200 cursor-not-allowed">
           Auto-Fill (0/3)
         </button>
+        <button onclick="exportSchedulePNG()"
+          title="Download weekly schedule as a PNG image"
+          class="px-2.5 py-1.5 rounded-lg font-bold bg-emerald-600 text-white hover:bg-emerald-700 text-[11px] shadow-2xs">🖼 Export Schedule</button>
         <button onclick="copyScheduleText()"
+          title="Copy text summary to clipboard"
           class="px-2.5 py-1.5 rounded-lg font-bold bg-slate-900 text-white hover:bg-slate-800 text-[11px]">Copy</button>
         <button onclick="exportICS()"
-          class="px-2.5 py-1.5 rounded-lg font-bold bg-indigo-50 text-indigo-700 border border-indigo-200 hover:bg-indigo-100 text-[11px]">.ics</button>
+          title="Import into Google / Apple Calendar (.ics)"
+          class="px-2.5 py-1.5 rounded-lg font-bold bg-indigo-50 text-indigo-700 border border-indigo-200 hover:bg-indigo-100 text-[11px]">📅 .ics</button>
         <button onclick="clearPlan()"
           class="px-2.5 py-1.5 rounded-lg font-bold bg-white text-slate-600 border border-slate-300 hover:text-red-600 text-[11px]">Clear</button>
       </div>
@@ -1250,6 +1255,285 @@
       a.download = `NU_Spring27_Plan${activePlan}.ics`;
       a.click();
       showToast('Downloaded Spring 2027 .ics file!');
+    }
+
+    function exportSchedulePNG() {
+      const reg = getReg();
+      const entries = Object.entries(reg);
+      if (!entries.length) return showToast('Register at least 1 course before exporting!');
+
+      const blocks = [];
+      const daySlots = { M: [], T: [], W: [], R: [], F: [] };
+      entries.forEach(([cid, compMap]) => {
+        const c = COURSES.find(x => x.id === cid);
+        if (!c) return;
+        c.components.forEach(comp => {
+          const sid = compMap[comp.key];
+          const sec = comp.sections.find(s => s.id === sid);
+          if (!sec) return;
+          sec.sessions.forEach(sess => {
+            sess.days.forEach(day => {
+              const blk = { cid, title: c.title, sid, room: sec.room, tier: c.tier, day, start: sess.start, end: sess.end };
+              blocks.push(blk);
+              daySlots[day]?.push(blk);
+            });
+          });
+        });
+      });
+
+      let idleMins = 0, freeDays = 0;
+      DAYS.forEach(d => {
+        const list = daySlots[d.id].slice().sort((a, b) => a.start - b.start);
+        if (!list.length) { freeDays++; return; }
+        for (let i = 1; i < list.length; i++) {
+          if (list[i].start > list[i - 1].end) idleMins += (list[i].start - list[i - 1].end);
+        }
+      });
+
+      const minMin = blocks.some(b => b.start < 9 * 60) ? 8 * 60 : 9 * 60;
+      const maxMin = Math.min(22 * 60, Math.max(19 * 60, ...blocks.map(b => Math.ceil(b.end / 60) * 60)));
+      const totalMin = maxMin - minMin;
+      const hours = totalMin / 60;
+
+      const W = 1400, H = 900, scale = 2;
+      const canvas = document.createElement('canvas');
+      canvas.width = W * scale;
+      canvas.height = H * scale;
+      const ctx = canvas.getContext('2d');
+      ctx.scale(scale, scale);
+
+      const roundRectPath = (x, y, w, h, r) => {
+        ctx.beginPath();
+        ctx.moveTo(x + r, y);
+        ctx.lineTo(x + w - r, y);
+        ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+        ctx.lineTo(x + w, y + h - r);
+        ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+        ctx.lineTo(x + r, y + h);
+        ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+        ctx.lineTo(x, y + r);
+        ctx.quadraticCurveTo(x, y, x + r, y);
+        ctx.closePath();
+      };
+      const trunc = (text, maxW) => {
+        if (ctx.measureText(text).width <= maxW) return text;
+        let t = text;
+        while (t.length > 1 && ctx.measureText(t + '…').width > maxW) t = t.slice(0, -1);
+        return t + '…';
+      };
+
+      // Background & main card
+      ctx.fillStyle = '#f1f5f9';
+      ctx.fillRect(0, 0, W, H);
+      const cardX = 24, cardY = 24, cardW = W - 48, cardH = H - 48;
+      roundRectPath(cardX, cardY, cardW, cardH, 16);
+      ctx.fillStyle = '#ffffff';
+      ctx.fill();
+      ctx.strokeStyle = '#cbd5e1';
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+
+      // Header band
+      const headH = 72, footH = 44;
+      roundRectPath(cardX + 20, cardY + 16, 40, 40, 10);
+      ctx.fillStyle = '#4f46e5';
+      ctx.fill();
+      ctx.fillStyle = '#ffffff';
+      ctx.font = '900 15px Inter, system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('CS', cardX + 40, cardY + 37);
+
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'alphabetic';
+      ctx.fillStyle = '#0f172a';
+      ctx.font = '800 21px Inter, system-ui, sans-serif';
+      ctx.fillText(`NU CS Spring '27 Schedule — Plan ${activePlan}`, cardX + 74, cardY + 35);
+
+      ctx.fillStyle = '#475569';
+      ctx.font = '600 13px Inter, system-ui, sans-serif';
+      ctx.fillText(
+        `${getTotalCredits()} ECTS  •  ${entries.length} Courses  •  Free Days: ${freeDays}/5  •  Windows: ${fmtGap(idleMins)}/wk`,
+        cardX + 74,
+        cardY + 55
+      );
+
+      // Legend pills on top right
+      const legend = [
+        ['1st Prio', '#fee2e2', '#991b1b'],
+        ['2nd Prio', '#ffedd5', '#9a3412'],
+        ['3rd Prio', '#dbeafe', '#1e40af'],
+        ['4th Prio', '#d1fae5', '#065f46']
+      ];
+      let lx = cardX + cardW - 20;
+      ctx.font = '700 11px Inter, system-ui, sans-serif';
+      for (let i = legend.length - 1; i >= 0; i--) {
+        const [lbl, bg, fg] = legend[i];
+        const pw = ctx.measureText(lbl).width + 18;
+        lx -= pw;
+        roundRectPath(lx, cardY + 24, pw, 24, 12);
+        ctx.fillStyle = bg;
+        ctx.fill();
+        ctx.fillStyle = fg;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(lbl, lx + pw / 2, cardY + 36);
+        lx -= 8;
+      }
+
+      // Grid divider
+      const gridTop = cardY + headH;
+      const dayHeadH = 38;
+      const bodyTop = gridTop + dayHeadH;
+      const bodyH = cardH - headH - dayHeadH - footH;
+      const axisW = 68;
+      const colW = (cardW - axisW) / DAYS.length;
+
+      ctx.strokeStyle = '#e2e8f0';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(cardX, gridTop);
+      ctx.lineTo(cardX + cardW, gridTop);
+      ctx.stroke();
+
+      // Axis & day headers fill
+      ctx.fillStyle = '#f8fafc';
+      ctx.fillRect(cardX + 1, gridTop + 1, axisW - 1, bodyH + dayHeadH - 1);
+      ctx.fillRect(cardX + axisW, gridTop + 1, cardW - axisW - 1, dayHeadH - 1);
+
+      ctx.beginPath();
+      ctx.moveTo(cardX, bodyTop);
+      ctx.lineTo(cardX + cardW, bodyTop);
+      ctx.moveTo(cardX + axisW, gridTop);
+      ctx.lineTo(cardX + axisW, gridTop + dayHeadH + bodyH);
+      ctx.stroke();
+
+      // Hour lines + Y-axis labels
+      ctx.font = '700 11px Inter, system-ui, sans-serif';
+      for (let i = 0; i <= hours; i++) {
+        const y = bodyTop + (i / hours) * bodyH;
+        if (i > 0 && i < hours) {
+          ctx.strokeStyle = '#cbd5e1';
+          ctx.setLineDash([4, 4]);
+          ctx.beginPath();
+          ctx.moveTo(cardX + axisW, y);
+          ctx.lineTo(cardX + cardW, y);
+          ctx.stroke();
+          ctx.setLineDash([]);
+        }
+        if (i < hours) {
+          ctx.fillStyle = '#64748b';
+          ctx.textAlign = 'right';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(fmtMin(minMin + i * 60), cardX + axisW - 10, y + (i === 0 ? 10 : 0));
+        }
+      }
+
+      // Day headers & vertical dividers
+      DAYS.forEach((d, idx) => {
+        const x = cardX + axisW + idx * colW;
+        ctx.fillStyle = '#334155';
+        ctx.font = '800 12px Inter, system-ui, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(d.full.toUpperCase(), x + colW / 2, gridTop + dayHeadH / 2);
+        if (idx > 0) {
+          ctx.strokeStyle = '#e2e8f0';
+          ctx.beginPath();
+          ctx.moveTo(x, gridTop);
+          ctx.lineTo(x, bodyTop + bodyH);
+          ctx.stroke();
+        }
+      });
+
+      // Course cards
+      const pal = {
+        1: { bg: '#fee2e2', border: '#ef4444', accent: '#dc2626', fg: '#7f1d1d' },
+        2: { bg: '#ffedd5', border: '#f97316', accent: '#ea580c', fg: '#7c2d12' },
+        3: { bg: '#dbeafe', border: '#3b82f6', accent: '#2563eb', fg: '#1e3a8a' },
+        4: { bg: '#d1fae5', border: '#10b981', accent: '#059669', fg: '#064e3b' }
+      };
+
+      DAYS.forEach((d, idx) => {
+        const colX = cardX + axisW + idx * colW;
+        blocks.filter(b => b.day === d.id).forEach(b => {
+          const y = bodyTop + ((b.start - minMin) / totalMin) * bodyH + 1.5;
+          const h = Math.max(24, ((b.end - b.start) / totalMin) * bodyH - 3);
+          const x = colX + 6;
+          const w = colW - 12;
+          const p = pal[b.tier] || pal[4];
+
+          ctx.save();
+          roundRectPath(x, y, w, h, 8);
+          ctx.fillStyle = p.bg;
+          ctx.fill();
+          ctx.strokeStyle = p.border;
+          ctx.lineWidth = 1;
+          ctx.stroke();
+          ctx.clip();
+
+          // Left accent stripe
+          ctx.fillStyle = p.accent;
+          ctx.fillRect(x, y, 5, h);
+
+          ctx.textAlign = 'left';
+          ctx.textBaseline = 'top';
+          ctx.fillStyle = p.fg;
+          ctx.font = '800 12px Inter, system-ui, sans-serif';
+          ctx.fillText(trunc(`${b.cid} (${b.sid})`, w - 18), x + 11, y + 6);
+
+          if (h >= 54) {
+            ctx.font = '600 11px Inter, system-ui, sans-serif';
+            ctx.fillText(trunc(b.title, w - 18), x + 11, y + 22);
+          }
+
+          if (h >= 38) {
+            ctx.font = '700 10.5px Inter, system-ui, sans-serif';
+            ctx.textBaseline = 'bottom';
+            ctx.fillText(trunc(`${fmtMin(b.start)}–${fmtMin(b.end)} • ${b.room}`, w - 18), x + 11, y + h - 5);
+          }
+          ctx.restore();
+        });
+      });
+
+      // Bottom summary footer
+      const footY = bodyTop + bodyH;
+      ctx.fillStyle = '#f8fafc';
+      ctx.fillRect(cardX + 1, footY, cardW - 2, footH - 8);
+      ctx.strokeStyle = '#e2e8f0';
+      ctx.beginPath();
+      ctx.moveTo(cardX, footY);
+      ctx.lineTo(cardX + cardW, footY);
+      ctx.stroke();
+
+      const summary = entries.map(([cid, cm]) => `${cid} (${Object.values(cm).join('+')})`).join('  •  ');
+      ctx.fillStyle = '#334155';
+      ctx.font = '700 11.5px Inter, system-ui, sans-serif';
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(trunc(`Courses: ${summary}`, cardW - 210), cardX + 18, footY + footH / 2);
+
+      ctx.textAlign = 'right';
+      ctx.fillStyle = '#94a3b8';
+      ctx.font = '600 11px Inter, system-ui, sans-serif';
+      ctx.fillText('NU CS Schedule Planner', cardX + cardW - 18, footY + footH / 2);
+
+      const triggerDownload = (href) => {
+        const a = document.createElement('a');
+        a.href = href;
+        a.download = `NU_Spring27_Plan${activePlan}.png`;
+        a.click();
+        showToast(`Exported NU_Spring27_Plan${activePlan}.png!`);
+      };
+
+      if (canvas.toBlob) {
+        canvas.toBlob(blob => {
+          if (blob) triggerDownload(URL.createObjectURL(blob));
+          else triggerDownload(canvas.toDataURL('image/png'));
+        }, 'image/png');
+      } else {
+        triggerDownload(canvas.toDataURL('image/png'));
+      }
     }
 
     // ==================== RENDER FUNCTIONS ====================
