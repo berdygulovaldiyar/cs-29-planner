@@ -1,0 +1,1655 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>NU CS '29 — Spring 2027 Schedule Planner</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    body {
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      padding-bottom: env(safe-area-inset-bottom);
+    }
+
+    .no-scrollbar::-webkit-scrollbar {
+      display: none;
+    }
+
+    .no-scrollbar {
+      -ms-overflow-style: none;
+      scrollbar-width: none;
+    }
+
+    @media (max-width: 639px) {
+
+      input[type="text"],
+      select {
+        font-size: 16px !important;
+      }
+    }
+  </style>
+</head>
+
+<body class="bg-slate-100 text-slate-800 min-h-screen flex flex-col">
+
+  <!-- Top Header -->
+  <header class="bg-white border-b border-slate-200 px-3 sm:px-5 py-2.5 sticky top-0 z-30 shadow-xs">
+    <div class="max-w-[1680px] mx-auto flex flex-wrap items-center justify-between gap-2">
+      <div class="flex items-center gap-2.5">
+        <div
+          class="w-8 h-8 rounded-lg bg-gradient-to-br from-indigo-600 to-violet-600 text-white flex items-center justify-center font-black text-xs shadow-xs shrink-0">
+          CS</div>
+        <div>
+          <h1 class="text-sm sm:text-base font-extrabold text-slate-900 leading-tight">NU CS Spring '27 Planner</h1>
+          <p class="text-[11px] font-medium text-slate-500">2nd-Year UG CS (SCAI) • Min 24 / Max 36 ECTS</p>
+        </div>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-1.5 sm:gap-2 text-xs">
+        <!-- Plan A / B / C Switcher -->
+        <div class="flex items-center bg-slate-100 p-0.5 rounded-lg border border-slate-200 text-[11px] font-bold">
+          <button id="plan-btn-A" onclick="switchPlan('A')"
+            class="px-2 py-1 rounded-md bg-white text-slate-900 shadow-2xs">Plan A</button>
+          <button id="plan-btn-B" onclick="switchPlan('B')"
+            class="px-2 py-1 rounded-md text-slate-500 hover:text-slate-800">Plan B</button>
+          <button id="plan-btn-C" onclick="switchPlan('C')"
+            class="px-2 py-1 rounded-md text-slate-500 hover:text-slate-800">Plan C</button>
+        </div>
+
+        <span id="mandatory-pill"
+          class="px-2.5 py-1 rounded-full font-bold text-[11px] bg-rose-50 text-rose-700 border border-rose-200">
+          Mandatory: 0/5
+        </span>
+
+        <div class="flex items-center gap-2 bg-slate-100 px-2.5 py-1 rounded-full border border-slate-200 text-[11px]">
+          <span id="credit-pill" class="font-bold text-slate-700">0 / 24–36 ECTS</span>
+          <div class="hidden sm:block w-16 h-1.5 rounded-full bg-slate-200 overflow-hidden">
+            <div id="credit-bar" class="h-full rounded-full bg-slate-400 transition-all duration-300" style="width:0%">
+            </div>
+          </div>
+        </div>
+
+        <button id="autofill-btn" onclick="autoFillRemaining()" disabled
+          title="Register at least 3 courses first to auto-fill remaining needs"
+          class="px-2.5 py-1.5 rounded-lg font-bold text-[11px] border transition bg-slate-100 text-slate-400 border-slate-200 cursor-not-allowed">
+          Auto-Fill (0/3)
+        </button>
+        <button onclick="copyScheduleText()"
+          class="px-2.5 py-1.5 rounded-lg font-bold bg-slate-900 text-white hover:bg-slate-800 text-[11px]">Copy</button>
+        <button onclick="exportICS()"
+          class="px-2.5 py-1.5 rounded-lg font-bold bg-indigo-50 text-indigo-700 border border-indigo-200 hover:bg-indigo-100 text-[11px]">.ics</button>
+        <button onclick="clearPlan()"
+          class="px-2.5 py-1.5 rounded-lg font-bold bg-white text-slate-600 border border-slate-300 hover:text-red-600 text-[11px]">Clear</button>
+      </div>
+    </div>
+
+    <!-- Mobile 3-Tab Navigation Bar -->
+    <div class="grid grid-cols-3 gap-1.5 lg:hidden mt-2 pt-2 border-t border-slate-100 text-xs font-bold">
+      <button id="mob-tab-catalog" onclick="setMobileTab('catalog')" class="py-2 rounded-lg bg-slate-900 text-white">📚
+        Courses</button>
+      <button id="mob-tab-inspector" onclick="setMobileTab('inspector')"
+        class="py-2 rounded-lg bg-slate-100 text-slate-700">🎯 Selected</button>
+      <button id="mob-tab-calendar" onclick="setMobileTab('calendar')"
+        class="py-2 rounded-lg bg-slate-100 text-slate-700">📅 Calendar</button>
+    </div>
+  </header>
+
+  <!-- Main 3-Zone Workspace -->
+  <div class="flex-1 flex flex-col lg:flex-row max-w-[1680px] w-full mx-auto overflow-hidden lg:h-[calc(100vh-60px)]">
+
+    <!-- ZONE 1: Compact Course List (Zero section bloat) -->
+    <aside id="pane-catalog"
+      class="w-full lg:w-[330px] xl:w-[355px] flex-shrink-0 bg-white border-r border-slate-200 flex flex-col h-full overflow-hidden">
+      <div class="p-2.5 bg-slate-50 border-b border-slate-200 space-y-2 text-xs shrink-0">
+        <div class="relative">
+          <input id="course-search" type="text" oninput="renderAll()" placeholder="Search code, title, prof..."
+            class="w-full pl-8 pr-7 py-1.5 rounded-lg bg-white border border-slate-300 text-xs focus:outline-none focus:border-indigo-500" />
+          <span class="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400">🔍</span>
+          <button onclick="document.getElementById('course-search').value='';renderAll()"
+            class="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 font-bold">✕</button>
+        </div>
+
+        <!-- Category Quick Filter Strip -->
+        <div id="cat-pills" class="flex gap-1 overflow-x-auto no-scrollbar pb-0.5 text-[11px] font-bold"></div>
+
+        <div class="flex flex-wrap items-center justify-between gap-1.5 text-[11px]">
+          <button onclick="toggleTakenDrawer()"
+            class="px-2 py-1 rounded bg-white border border-slate-300 font-bold text-slate-700 hover:bg-slate-100">
+            <span id="taken-toggle-label">✓ Taken (12) ▾</span>
+          </button>
+          <div class="flex items-center gap-2 text-slate-600 font-medium">
+            <label class="flex items-center gap-1 cursor-pointer">
+              <input id="chk-hide-conflict" type="checkbox" checked onchange="renderAll()" />
+              Available only
+            </label>
+            <label class="flex items-center gap-1 cursor-pointer">
+              <input id="chk-hide-ineligible" type="checkbox" checked onchange="renderAll()" />
+              Eligible
+            </label>
+          </div>
+        </div>
+
+        <!-- Taken Courses Drawer -->
+        <div id="taken-drawer"
+          class="hidden p-2 bg-white border border-slate-200 rounded-lg space-y-2 max-h-48 overflow-y-auto shadow-inner">
+          <div class="flex justify-between items-center text-[11px]">
+            <span class="font-bold text-slate-700">Completed Courses:</span>
+            <div class="flex gap-2">
+              <button onclick="applyTakenPreset('strict')" class="text-indigo-600 font-semibold hover:underline">Strict
+                CS</button>
+              <button onclick="applyTakenPreset('typical')" class="text-emerald-600 font-semibold hover:underline">Y2
+                Typical</button>
+            </div>
+          </div>
+          <div id="taken-grid" class="grid grid-cols-2 gap-1 text-[11px]"></div>
+        </div>
+
+        <div id="toast-bar"
+          class="hidden text-[11px] bg-emerald-50 border border-emerald-300 text-emerald-800 px-2.5 py-1 rounded font-bold">
+        </div>
+      </div>
+
+      <!-- Compact Catalog Rows -->
+      <div id="catalog-list" class="flex-1 overflow-y-auto p-2 space-y-2"></div>
+    </aside>
+
+    <!-- ZONE 2: Focused Selected Course Workbench (Registrar Style) -->
+    <section id="pane-inspector"
+      class="hidden lg:flex w-full lg:w-[375px] xl:w-[405px] flex-shrink-0 bg-white border-r border-slate-200 flex-col h-full overflow-hidden">
+      <div id="inspector-body" class="flex-1 flex flex-col h-full overflow-hidden"></div>
+    </section>
+
+    <!-- ZONE 3: Ergonomics Strip + Weekly Calendar -->
+    <main id="pane-calendar" class="hidden lg:flex flex-1 flex-col bg-slate-100 h-full overflow-hidden">
+      <div class="px-3 sm:px-4 py-2.5 bg-white border-b border-slate-200 space-y-2 text-xs shrink-0">
+        <!-- Ergonomics Summary & Registered Pills -->
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div id="ergo-strip" class="flex flex-wrap items-center gap-1.5 text-[11px]"></div>
+          <div class="flex items-center gap-1.5">
+            <!-- Mobile Day/Week switch -->
+            <div class="flex lg:hidden bg-slate-100 p-0.5 rounded-lg border border-slate-200 text-[11px] font-bold">
+              <button id="cal-mode-day" onclick="setCalMobileMode('day')"
+                class="px-2 py-0.5 rounded bg-white text-slate-900 shadow-2xs">Day View</button>
+              <button id="cal-mode-week" onclick="setCalMobileMode('week')"
+                class="px-2 py-0.5 rounded text-slate-600">Week Grid</button>
+            </div>
+            <div class="hidden sm:flex gap-1 text-[10px] font-bold">
+              <span class="px-1.5 py-0.5 rounded bg-red-100 text-red-800 border border-red-200">1st</span>
+              <span class="px-1.5 py-0.5 rounded bg-orange-100 text-orange-800 border border-orange-200">2nd</span>
+              <span class="px-1.5 py-0.5 rounded bg-blue-100 text-blue-800 border border-blue-200">3rd</span>
+              <span class="px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 border border-emerald-200">4th</span>
+            </div>
+          </div>
+        </div>
+        <div id="registered-chips" class="flex flex-wrap gap-1.5 empty:hidden"></div>
+      </div>
+
+      <!-- Day View on Phones -->
+      <div id="cal-day-view" class="lg:hidden flex-1 overflow-y-auto p-3 space-y-3"></div>
+
+      <!-- Week Grid -->
+      <div id="cal-week-view" class="hidden lg:block flex-1 overflow-auto p-2 sm:p-4">
+        <div
+          class="min-w-[650px] h-[820px] flex border bg-white border-slate-200 rounded-xl shadow-xs overflow-hidden relative">
+          <div id="cal-yaxis" class="w-12 border-r border-slate-200 flex flex-col bg-slate-50"></div>
+          <div id="cal-grid" class="flex-1 flex relative"></div>
+        </div>
+      </div>
+    </main>
+
+  </div>
+
+  <script>
+    // ==================== VERIFIED SPRING 2027 COURSE DATA ====================
+    // Merged multi-component courses (ROBT 206, PHYS 162, BUS 101, ECON 101) appear ONCE in the catalog.
+    const IMPORTANCE_GROUPS = [
+      { id: 'mandatory', short: 'Mandatory', title: 'Mandatory Core (Y2 Spring)', dot: 'bg-rose-600' },
+      { id: 'future_core', short: 'Y3/Y4 Core', title: 'Later-Year Core (Get Ahead)', dot: 'bg-orange-500' },
+      { id: 'tech_elective', short: 'Tech Elec', title: 'CS Technical Electives', dot: 'bg-purple-600' },
+      { id: 'nat_sci', short: 'Nat Sci', title: 'Natural Science Electives', dot: 'bg-emerald-600' },
+      { id: 'ss_open', short: 'SS & Open', title: 'SS / Humanities & Open', dot: 'bg-blue-600' }
+    ];
+
+    const PRIO_META = {
+      1: { label: '1st Prio', short: '1st', selected: 'bg-red-100 border-red-500 text-red-900', border: 'border-l-red-500', pill: 'bg-red-100 text-red-800 border-red-300', ghost: 'border-red-500 bg-red-50/70 text-red-800' },
+      2: { label: '2nd Prio', short: '2nd', selected: 'bg-orange-100 border-orange-500 text-orange-900', border: 'border-l-orange-500', pill: 'bg-orange-100 text-orange-800 border-orange-300', ghost: 'border-orange-500 bg-orange-50/70 text-orange-800' },
+      3: { label: '3rd Prio', short: '3rd', selected: 'bg-blue-100 border-blue-500 text-blue-900', border: 'border-l-blue-500', pill: 'bg-blue-100 text-blue-800 border-blue-300', ghost: 'border-blue-500 bg-blue-50/70 text-blue-800' },
+      4: { label: '4th Prio', short: '4th', selected: 'bg-emerald-100 border-emerald-500 text-emerald-900', border: 'border-l-emerald-500', pill: 'bg-emerald-100 text-emerald-800 border-emerald-300', ghost: 'border-emerald-500 bg-emerald-50/70 text-emerald-800' }
+    };
+
+    const COURSES = [
+      // --- MANDATORY Y2 SPRING ---
+      {
+        id: 'CSCI 270', title: 'Algorithms', importance: 'mandatory', rank: 1, tier: 1,
+        usCr: 3, ects: 6, minGrade: 'D', roleBadge: 'Mandatory Y2 Spring',
+        prereqs: ['CSCI 152'], coreqs: ['MATH 251'], antireqs: [],
+        prereqText: 'CSCI 152 (C- and above)', coreqText: 'MATH 251 Discrete Math (D+)', antireqText: 'None',
+        prioNote: '1st Prio: Computer Science',
+        components: [{
+          key: 'lec', label: 'Lecture',
+          sections: [
+            { id: '1L', cap: 75, times: [{ days: 'MWF', time: '14:00-14:50' }], inst: 'Meiram Murzabulatov', room: 'MW Online / F 7E.529' },
+            { id: '2L', cap: 75, times: [{ days: 'MWF', time: '15:00-15:50' }], inst: 'Adnan Yazici', room: 'MW Online / F 7E.222' },
+            { id: '3L', cap: 75, times: [{ days: 'MWF', time: '16:00-16:50' }], inst: 'Sain Saginbekov', room: 'MW Online / F 7E.529' }
+          ]
+        }]
+      },
+      {
+        id: 'CSCI 272', title: 'Formal Languages', importance: 'mandatory', rank: 2, tier: 1,
+        usCr: 3, ects: 6, minGrade: 'D', roleBadge: 'Mandatory Y2 Spring',
+        prereqs: ['CSCI 151'], coreqs: ['MATH 251'], antireqs: [],
+        prereqText: 'CSCI 151 (C- and above)', coreqText: 'MATH 251 Discrete Math (D+)', antireqText: 'None',
+        prioNote: '1st Prio: Computer Science',
+        components: [{
+          key: 'lec', label: 'Lecture',
+          sections: [
+            { id: '1L', cap: 75, times: [{ days: 'MWF', time: '11:00-11:50' }], inst: 'Ben Tyler', room: 'MW Online / F 7E.429' },
+            { id: '2L', cap: 75, times: [{ days: 'MWF', time: '12:00-12:50' }], inst: 'Meiram Murzabulatov', room: 'MW Online / F 7E.529' },
+            { id: '3L', cap: 75, times: [{ days: 'MWF', time: '13:00-13:50' }], inst: 'Antonio Cerone', room: 'MW Online / F 7E.529' }
+          ]
+        }]
+      },
+      {
+        id: 'ROBT 206', title: 'Microcontrollers with Lab', importance: 'mandatory', rank: 3, tier: 1,
+        usCr: 4, ects: 8, minGrade: 'D', roleBadge: 'Mandatory Y2 Spring',
+        prereqs: ['CSCI 151'], coreqs: [], antireqs: [],
+        prereqText: 'CSCI 150 / CSCI 151 / ENG 101 (C- and above)', coreqText: 'Pick 1 Lecture + 1 Lab', antireqText: 'None',
+        prioNote: '1st Prio: Computer Science, Robotics Eng',
+        components: [
+          {
+            key: 'lec', label: 'Lecture',
+            sections: [
+              { id: '1L', cap: 80, times: [{ days: 'TR', time: '09:00-10:15' }], inst: 'Zhanat Kappassov', room: '5.103' },
+              { id: '2L', cap: 80, times: [{ days: 'TR', time: '13:30-14:45' }], inst: 'Zhanat Kappassov', room: '5.103' },
+              { id: '3L', cap: 80, times: [{ days: 'TR', time: '16:30-17:45' }], inst: 'Iliyas Tursynbek', room: '2.327' }
+            ]
+          },
+          {
+            key: 'lab', label: 'Laboratory',
+            sections: [
+              { id: '1Lb', cap: 30, times: [{ days: 'M', time: '09:00-10:50' }], inst: 'Iliyas Tursynbek', room: '7.327' },
+              { id: '2Lb', cap: 30, times: [{ days: 'M', time: '11:00-12:50' }], inst: 'Zhanat Kappassov', room: '7.327' },
+              { id: '3Lb', cap: 30, times: [{ days: 'M', time: '13:00-14:50' }], inst: 'Zhanat Kappassov', room: '7.327' },
+              { id: '4Lb', cap: 30, times: [{ days: 'T', time: '10:30-12:20' }], inst: 'Iliyas Tursynbek', room: '7.327' },
+              { id: '5Lb', cap: 30, times: [{ days: 'W', time: '09:00-10:50' }], inst: 'Iliyas Tursynbek', room: '7.327' },
+              { id: '6Lb', cap: 30, times: [{ days: 'R', time: '10:30-12:30' }], inst: 'Iliyas Tursynbek', room: '7.327' },
+              { id: '7Lb', cap: 30, times: [{ days: 'F', time: '13:00-15:00' }], inst: 'Ahmad Alhassan', room: '7.327' },
+              { id: '8Lb', cap: 30, times: [{ days: 'F', time: '15:00-17:00' }], inst: 'Ahmad Alhassan', room: '7.327' }
+            ]
+          }
+        ]
+      },
+      {
+        id: 'MATH 321', title: 'Probability', importance: 'mandatory', rank: 4, tier: 1,
+        usCr: 3, ects: 6, minGrade: 'D**', roleBadge: 'Mandatory Y2 Spring',
+        prereqs: ['MATH 162'], coreqs: [], antireqs: ['ECON 211', 'PLS 211'],
+        prereqText: 'MATH 162 Calculus II (C and above)', coreqText: 'None', antireqText: 'ECON 211 / PLS 211 (C-)',
+        prioNote: '1st Prio: SCAI • 2nd: GSB, SSH, SoE, SoM',
+        components: [{
+          key: 'lec', label: 'Lecture',
+          sections: [
+            { id: '2L', cap: 60, times: [{ days: 'MWF', time: '10:00-10:50' }], inst: 'Aigerim Madiyeva', room: '7E.329' },
+            { id: '1L', cap: 60, times: [{ days: 'MWF', time: '12:00-12:50' }], inst: 'Aigerim Madiyeva', room: '7E.429' },
+            { id: '3L', cap: 60, times: [{ days: 'MWF', time: '13:00-13:50' }], inst: 'Viktor Ten', room: '7E.329' },
+            { id: '4L', cap: 60, times: [{ days: 'MWF', time: '15:00-15:50' }], inst: 'Viktor Ten', room: '7E.329' },
+            { id: '5L', cap: 60, times: [{ days: 'MWF', time: '17:00-17:50' }], inst: 'Viktor Ten', room: '7E.329' }
+          ]
+        }]
+      },
+      {
+        id: 'KAZ 300', title: 'Kazakh Studies (Post-Colonial Era)', importance: 'mandatory', rank: 5, tier: 1,
+        usCr: 3, ects: 6, minGrade: 'D***', roleBadge: 'Mandatory Kazakh',
+        prereqs: ['KAZ 202'], coreqs: [], antireqs: [],
+        prereqText: 'KAZ 202 (C+) OR KLL [C1.1] Advanced', coreqText: '1L Lecture is Online; pick 1 Seminar', antireqText: 'None',
+        prioNote: '1st Prio: 2 yr UG SCAI',
+        components: [{
+          key: 'sem', label: 'Seminar (1L Online)',
+          sections: [
+            { id: '1S', cap: 25, times: [{ days: 'M', time: '12:00-12:50' }], inst: 'Abdigapparova / Schamiloglu', room: '7E.125/1' },
+            { id: '2S', cap: 25, times: [{ days: 'M', time: '13:00-13:50' }], inst: 'Abdigapparova / Schamiloglu', room: '7E.125/1' },
+            { id: '3S', cap: 25, times: [{ days: 'M', time: '14:00-14:50' }], inst: 'Abdigapparova / Schamiloglu', room: '7E.125/1' },
+            { id: '7S', cap: 25, times: [{ days: 'W', time: '12:00-12:50' }], inst: 'Schamiloglu / Yergebekov', room: '7E.125/1' },
+            { id: '8S', cap: 25, times: [{ days: 'W', time: '13:00-13:50' }], inst: 'Schamiloglu / Yergebekov', room: '7E.125/1' },
+            { id: '9S', cap: 25, times: [{ days: 'W', time: '14:00-14:50' }], inst: 'Schamiloglu / Yergebekov', room: '7E.125/1' },
+            { id: '4S', cap: 25, times: [{ days: 'F', time: '12:00-12:50' }], inst: 'Abdigapparova / Schamiloglu', room: '7E.125/1' },
+            { id: '5S', cap: 25, times: [{ days: 'F', time: '13:00-13:50' }], inst: 'Abdigapparova / Schamiloglu', room: '7E.125/1' },
+            { id: '6S', cap: 25, times: [{ days: 'F', time: '14:00-14:50' }], inst: 'Abdigapparova / Schamiloglu', room: '7E.125/1' }
+          ]
+        }]
+      },
+      {
+        id: 'KAZ 201', title: 'Academic Kazakh I', importance: 'mandatory', rank: 6, tier: 3,
+        usCr: 3, ects: 6, minGrade: 'D***', roleBadge: 'Mandatory Kazakh',
+        prereqs: ['KAZ 150'], coreqs: [], antireqs: [],
+        prereqText: 'KAZ 150 (C-) OR KLL [B1.2] Intermediate', coreqText: 'None', antireqText: 'None',
+        prioNote: '1st: 4yr • 2nd: 1yr • 3rd Prio: SCAI',
+        components: [{
+          key: 'lec', label: 'Section',
+          sections: [
+            { id: '4L', cap: 16, times: [{ days: 'TR', time: '13:30-14:45' }], inst: 'Kulyan Kopesh', room: '8.327' },
+            { id: '1L', cap: 16, times: [{ days: 'MWF', time: '14:00-14:50' }], inst: 'Aidar Balabekov', room: '8.141' },
+            { id: '2L', cap: 16, times: [{ days: 'MWF', time: '15:00-15:50' }], inst: 'Aidar Balabekov', room: '8.141' },
+            { id: '3L', cap: 16, times: [{ days: 'MWF', time: '15:00-15:50' }], inst: 'Gulzhamilya Shalabayeva', room: '7E.125/1' }
+          ]
+        }]
+      },
+      {
+        id: 'KAZ 202', title: 'Academic Kazakh II', importance: 'mandatory', rank: 7, tier: 3,
+        usCr: 3, ects: 6, minGrade: 'D***', roleBadge: 'Mandatory Kazakh',
+        prereqs: ['KAZ 201'], coreqs: [], antireqs: [],
+        prereqText: 'KAZ 201 (C-) OR KLL [B2.2] Upper-Interm.', coreqText: 'None', antireqText: 'None',
+        prioNote: '1st: 4yr • 2nd: 1yr • 3rd Prio: SCAI',
+        components: [{
+          key: 'lec', label: 'Section',
+          sections: [
+            { id: '8L', cap: 16, times: [{ days: 'MWF', time: '10:00-10:50' }], inst: 'Gulzhamilya Shalabayeva', room: '7E.125/1' },
+            { id: '1L', cap: 16, times: [{ days: 'MWF', time: '11:00-11:50' }], inst: 'Raushan Myrzabekova', room: '8.141' },
+            { id: '7L', cap: 16, times: [{ days: 'MWF', time: '11:00-11:50' }], inst: 'Gulzhamilya Shalabayeva', room: '7E.125/1' },
+            { id: '2L', cap: 16, times: [{ days: 'MWF', time: '12:00-12:50' }], inst: 'Raushan Myrzabekova', room: '8.141' },
+            { id: '11L', cap: 16, times: [{ days: 'MWF', time: '13:00-13:50' }], inst: 'Raushan Myrzabekova', room: '8.141' },
+            { id: '6L', cap: 16, times: [{ days: 'MWF', time: '16:00-16:50' }], inst: 'Gulzhamilya Shalabayeva', room: '7E.125/1' },
+            { id: '3L', cap: 16, times: [{ days: 'TR', time: '09:00-10:15' }], inst: 'Bakyt Akbuzauova', room: '8.141' },
+            { id: '4L', cap: 16, times: [{ days: 'TR', time: '10:30-11:45' }], inst: 'Bakyt Akbuzauova', room: '8.141' },
+            { id: '5L', cap: 16, times: [{ days: 'TR', time: '13:30-14:45' }], inst: 'Bakyt Akbuzauova', room: '8.141' },
+            { id: '10L', cap: 16, times: [{ days: 'TR', time: '15:00-16:15' }], inst: 'Bakyt Akbuzauova', room: '8.141' }
+          ]
+        }]
+      },
+
+      // --- LATER-YEAR CORE ---
+      {
+        id: 'BUS 101', title: 'Innovation, Entrep. & Problem Solving', importance: 'future_core', rank: 10, tier: 2,
+        usCr: 3, ects: 6, minGrade: 'D', roleBadge: 'Required Y3 Spring',
+        prereqs: [], coreqs: [], antireqs: [],
+        prereqText: 'None', coreqText: 'Pick 1 Lecture + 1 Recitation', antireqText: 'None',
+        prioNote: '1st: Business Admin • 2nd Prio: SCAI',
+        components: [
+          {
+            key: 'lec', label: 'Lecture',
+            sections: [
+              { id: '2L', cap: 245, times: [{ days: 'M', time: '08:00-08:50' }, { days: 'F', time: '12:00-12:50' }], inst: 'Barbolova / Temirkhanov', room: 'M Online + F Ballroom L' },
+              { id: '1L', cap: 294, times: [{ days: 'M', time: '20:00-20:50' }, { days: 'F', time: '11:00-11:50' }], inst: 'Barbolova / Temirkhanov', room: 'M Online + F Ballroom R' }
+            ]
+          },
+          {
+            key: 'rec', label: 'Recitation',
+            sections: [
+              { id: '1R', cap: 49, times: [{ days: 'M', time: '09:00-09:50' }], inst: 'GSB Team', room: '(C3) 1009' },
+              { id: '2R', cap: 49, times: [{ days: 'M', time: '10:00-10:50' }], inst: 'GSB Team', room: '(C3) 1009' },
+              { id: '3R', cap: 49, times: [{ days: 'M', time: '11:00-11:50' }], inst: 'GSB Team', room: '(C3) 1009' },
+              { id: '4R', cap: 49, times: [{ days: 'M', time: '12:00-12:50' }], inst: 'GSB Team', room: '(C3) 1009' },
+              { id: '5R', cap: 49, times: [{ days: 'M', time: '13:00-13:50' }], inst: 'GSB Team', room: '(C3) 1009' },
+              { id: '6R', cap: 49, times: [{ days: 'M', time: '14:00-14:50' }], inst: 'GSB Team', room: '(C3) 1009' },
+              { id: '7R', cap: 49, times: [{ days: 'W', time: '09:00-09:50' }], inst: 'GSB Team', room: '(C3) 1009' },
+              { id: '8R', cap: 49, times: [{ days: 'W', time: '10:00-10:50' }], inst: 'GSB Team', room: '(C3) 1009' },
+              { id: '9R', cap: 49, times: [{ days: 'W', time: '11:00-11:50' }], inst: 'GSB Team', room: '(C3) 1009' },
+              { id: '10R', cap: 49, times: [{ days: 'W', time: '12:00-12:50' }], inst: 'GSB Team', room: '(C3) 1009' },
+              { id: '11R', cap: 49, times: [{ days: 'W', time: '13:00-13:50' }], inst: 'GSB Team', room: '(C3) 1009' }
+            ]
+          }
+        ]
+      },
+      {
+        id: 'PHIL 210', title: 'Ethics', importance: 'future_core', rank: 11, tier: 2,
+        usCr: 3, ects: 6, minGrade: 'D', roleBadge: 'Required Y4 Spring',
+        prereqs: [], coreqs: [], antireqs: [],
+        prereqText: 'None', coreqText: 'None', antireqText: 'None',
+        prioNote: '1st: 3/4/5/6 yr • 2nd Prio: 2 year UG SCAI',
+        components: [{
+          key: 'sem', label: 'Seminar',
+          sections: [
+            { id: '9S', cap: 70, times: [{ days: 'TR', time: '09:00-10:15' }], inst: 'Ted Parent', room: '5E.438' },
+            { id: '8S', cap: 55, times: [{ days: 'TR', time: '10:30-11:45' }], inst: 'Donovan Cox', room: '5E.438' },
+            { id: '1S', cap: 70, times: [{ days: 'TR', time: '12:00-13:15' }], inst: 'Siegfried Van Duffel', room: '2.307' },
+            { id: '3S', cap: 55, times: [{ days: 'TR', time: '12:00-13:15' }], inst: 'Donovan Cox', room: '5E.438' },
+            { id: '6S', cap: 70, times: [{ days: 'TR', time: '13:30-14:45' }], inst: 'Chandler Hatch', room: '2.307' },
+            { id: '10S', cap: 70, times: [{ days: 'TR', time: '13:30-14:45' }], inst: 'James Hutchinson', room: '5E.438' },
+            { id: '4S', cap: 55, times: [{ days: 'TR', time: '15:00-16:15' }], inst: 'Donovan Cox', room: '5E.438' },
+            { id: '7S', cap: 70, times: [{ days: 'TR', time: '16:30-17:45' }], inst: 'Matthew Heeney', room: '8.522' },
+            { id: '11S', cap: 55, times: [{ days: 'TR', time: '16:30-17:45' }], inst: 'Donovan Cox', room: '5E.438' }
+          ]
+        }]
+      },
+
+      // --- TECHNICAL ELECTIVES ---
+      {
+        id: 'CSCI 245', title: 'System Analysis and Design', importance: 'tech_elective', rank: 20, tier: 1,
+        usCr: 3, ects: 6, minGrade: 'D', roleBadge: 'CS Tech Elective',
+        prereqs: ['CSCI 152'], coreqs: [], antireqs: [],
+        prereqText: 'CSCI 152 (C- and above)', coreqText: 'None', antireqText: 'None', prioNote: '1st Prio: Computer Science',
+        components: [{ key: 'lec', label: 'Lecture', sections: [{ id: '1L', cap: 40, times: [{ days: 'MWF', time: '11:00-11:50' }], inst: 'Askar Boranbayev', room: '7E.220' }] }]
+      },
+      {
+        id: 'CSCI 262', title: 'Software Project Management', importance: 'tech_elective', rank: 21, tier: 1,
+        usCr: 3, ects: 6, minGrade: 'D', roleBadge: 'CS Tech Elective',
+        prereqs: ['CSCI 152'], coreqs: [], antireqs: [],
+        prereqText: 'CSCI 152 (C- and above)', coreqText: 'None', antireqText: 'None', prioNote: '1st Prio: Computer Science',
+        components: [{
+          key: 'lec', label: 'Lecture',
+          sections: [
+            { id: '1L', cap: 40, times: [{ days: 'MWF', time: '14:00-14:50' }], inst: 'Askar Boranbayev', room: '7E.220' },
+            { id: '2L', cap: 40, times: [{ days: 'MWF', time: '15:00-15:50' }], inst: 'Askar Boranbayev', room: '7E.220' }
+          ]
+        }]
+      },
+      {
+        id: 'CSCI 321', title: 'Concurrent Systems', importance: 'tech_elective', rank: 22, tier: 1,
+        usCr: 3, ects: 6, minGrade: 'D', roleBadge: 'CS Tech Elective',
+        prereqs: ['CSCI 152'], coreqs: [], antireqs: [],
+        prereqText: 'CSCI 152 (C- and above)', coreqText: 'None', antireqText: 'None', prioNote: '1st Prio: Computer Science',
+        components: [{ key: 'lec', label: 'Lecture', sections: [{ id: '1L', cap: 50, times: [{ days: 'TR', time: '16:30-17:45' }], inst: 'Talgat Manglayev', room: '7E.221' }] }]
+      },
+      {
+        id: 'CSCI 395', title: 'Agentic Artificial Intelligence', importance: 'tech_elective', rank: 23, tier: 1,
+        usCr: 3, ects: 6, minGrade: 'D', roleBadge: 'CS Tech Elective',
+        prereqs: [], coreqs: [], antireqs: [],
+        prereqText: 'None listed in Spring 2027 PDF', coreqText: 'None', antireqText: 'None', prioNote: '1st Prio: Computer Science',
+        components: [{
+          key: 'lec', label: 'Lecture',
+          sections: [
+            { id: '1L', cap: 30, times: [{ days: 'MWF', time: '11:00-11:50' }], inst: 'Minho Lee', room: '7.210' },
+            { id: '2L', cap: 30, times: [{ days: 'MWF', time: '12:00-12:50' }], inst: 'Adai Shomanov', room: '7.210' }
+          ]
+        }]
+      },
+      {
+        id: 'CSCI 491', title: 'Trustworthy Artificial Intelligence', importance: 'tech_elective', rank: 24, tier: 1,
+        usCr: 3, ects: 6, minGrade: 'D', roleBadge: 'CS Tech Elective',
+        prereqs: [], coreqs: [], antireqs: [],
+        prereqText: 'None listed in Spring 2027 PDF', coreqText: 'None', antireqText: 'None', prioNote: '1st Prio: Computer Science',
+        components: [{ key: 'lec', label: 'Lecture', sections: [{ id: '1L', cap: 30, times: [{ days: 'TR', time: '10:30-11:45' }], inst: 'Rustam Zhumagambetov', room: '7E.231/1' }] }]
+      },
+      {
+        id: 'MATH 407', title: 'Graph Theory', importance: 'tech_elective', rank: 25, tier: 2,
+        usCr: 3, ects: 6, minGrade: 'D', roleBadge: 'Math Tech Elective',
+        prereqs: ['MATH 251', 'MATH 273'], coreqs: [], antireqs: [],
+        prereqText: '(MATH 301 OR MATH 251) (C) AND MATH 273 (C)', coreqText: 'None', antireqText: 'None', prioNote: '1st: Math • 2nd Prio: SCAI',
+        components: [{ key: 'lec', label: 'Lecture', sections: [{ id: '1L', cap: 60, times: [{ days: 'MWF', time: '09:00-09:50' }], inst: 'Adilet Otemissov', room: '5E.438' }] }]
+      },
+      {
+        id: 'ROBT 308', title: 'Industrial Automation', importance: 'tech_elective', rank: 26, tier: 2,
+        usCr: 3, ects: 6, minGrade: 'D', roleBadge: 'Tech Elective (ELCE 461 eq)',
+        prereqs: [], coreqs: [], antireqs: [],
+        prereqText: 'None', coreqText: 'None', antireqText: 'None', prioNote: '1st: Robotics • 2nd Prio: Computer Science',
+        components: [{ key: 'lec', label: 'Lecture', sections: [{ id: '1L', cap: 18, times: [{ days: 'TR', time: '10:30-11:45' }], inst: 'Tohid Alizadeh', room: '7E.230' }] }]
+      },
+      {
+        id: 'CSCI 447', title: 'Machine Learning: Theory & Practice', importance: 'tech_elective', rank: 27, tier: 1,
+        usCr: 3, ects: 6, minGrade: 'D', roleBadge: 'CS Tech Elective',
+        prereqs: ['MATH 273', 'MATH 321'], coreqs: [], antireqs: [],
+        prereqText: 'MATH 273 (C) AND MATH 321 (C)', coreqText: 'None', antireqText: 'None', prioNote: '1st Prio: Computer Science',
+        components: [{ key: 'lec', label: 'Lecture', sections: [{ id: '1L', cap: 56, times: [{ days: 'TR', time: '09:00-10:15' }], inst: 'TBA', room: '7E.220' }] }]
+      },
+      {
+        id: 'CSCI 490', title: 'Brain Computer Interface', importance: 'tech_elective', rank: 28, tier: 1,
+        usCr: 3, ects: 6, minGrade: 'D', roleBadge: 'CS Tech Elective',
+        prereqs: ['MATH 273', 'MATH 321'], coreqs: [], antireqs: [],
+        prereqText: 'MATH 273 (C) AND MATH 321 (C)', coreqText: 'None', antireqText: 'None', prioNote: '1st Prio: Computer Science',
+        components: [{ key: 'lec', label: 'Lecture', sections: [{ id: '1L', cap: 40, times: [{ days: 'TR', time: '12:00-13:15' }], inst: 'Siamac Fazli', room: '7E.220' }] }]
+      },
+      {
+        id: 'MATH 322', title: 'Mathematical Statistics', importance: 'tech_elective', rank: 29, tier: 2,
+        usCr: 3, ects: 6, minGrade: 'D', roleBadge: 'Math Tech Elective',
+        prereqs: ['MATH 321'], coreqs: [], antireqs: [],
+        prereqText: 'MATH 321 (C) OR ECON 211 (C)', coreqText: 'None', antireqText: 'None', prioNote: '1st: Math • 2nd Prio: SCAI',
+        components: [{ key: 'lec', label: 'Lecture', sections: [{ id: '1L', cap: 60, times: [{ days: 'TR', time: '16:00-17:45' }], inst: 'Tolga Etgu', room: '7E.231/1' }] }]
+      },
+      {
+        id: 'MATH 351', title: 'Numerical Methods with Applications', importance: 'tech_elective', rank: 30, tier: 2,
+        usCr: 3, ects: 6, minGrade: 'D', roleBadge: 'Math Tech Elective',
+        prereqs: ['MATH 274', 'MATH 263'], coreqs: [], antireqs: ['ENG 202'],
+        prereqText: 'MATH 274 (C) AND MATH 263 (C)', coreqText: 'None', antireqText: 'ENG 202 (C)', prioNote: '1st: Math • 2nd Prio: SCAI',
+        components: [{ key: 'lec', label: 'Lecture', sections: [{ id: '1L', cap: 60, times: [{ days: 'TR', time: '15:00-16:15' }], inst: 'Yerlan Amanbek', room: '7E.329' }] }]
+      },
+      {
+        id: 'CSCI 332', title: 'Operating Systems (Needs CSCI 231)', importance: 'tech_elective', rank: 31, tier: 3,
+        usCr: 3, ects: 6, minGrade: 'D', roleBadge: 'Y3 Spring Required',
+        prereqs: ['CSCI 231'], coreqs: [], antireqs: [],
+        prereqText: 'CSCI 231 Computer Systems & Org (D)', coreqText: 'None', antireqText: 'None', prioNote: '1st Prio: 3/4 yr CS (No Y2 priority)',
+        components: [{
+          key: 'lec', label: 'Lecture',
+          sections: [
+            { id: '1L', cap: 75, times: [{ days: 'MWF', time: '14:00-14:50' }], inst: 'Dimitrios Zormpas', room: '7E.429' },
+            { id: '2L', cap: 75, times: [{ days: 'MWF', time: '15:00-15:50' }], inst: 'Latif Zohaib', room: '7E.429' },
+            { id: '3L', cap: 75, times: [{ days: 'MWF', time: '16:00-16:50' }], inst: 'Latif Zohaib', room: '7E.429' }
+          ]
+        }]
+      },
+
+      // --- NATURAL SCIENCE ---
+      {
+        id: 'PHYS 162', title: 'Physics II with Lab', importance: 'nat_sci', rank: 40, tier: 2,
+        usCr: 4, ects: 8, minGrade: 'D', roleBadge: 'Natural Sci Elective',
+        prereqs: ['PHYS 161'], coreqs: [], antireqs: ['PHYS 172'],
+        prereqText: 'PHYS 161 (C-) OR PHYS 151 (C-)', coreqText: 'Pick 1 Lecture + 1 Recitation + 1 Lab', antireqText: 'PHYS 172 (C-)',
+        prioNote: '1st: 1yr SCAI/SoE • 2nd Prio: 2yr SCAI',
+        components: [
+          {
+            key: 'lec', label: 'Lecture',
+            sections: [
+              { id: '1L', cap: 220, times: [{ days: 'MWF', time: '11:00-11:50' }], inst: 'Marat Kaikanov', room: 'Orange Hall' },
+              { id: '2L', cap: 220, times: [{ days: 'MWF', time: '14:00-14:50' }], inst: 'Ernazar Abdikamalov', room: 'Orange Hall' },
+              { id: '3L', cap: 220, times: [{ days: 'MWF', time: '15:00-15:50' }], inst: 'Askhat Jumabekov', room: 'Orange Hall' }
+            ]
+          },
+          {
+            key: 'rec', label: 'Recitation',
+            sections: [
+              { id: '1R', cap: 60, times: [{ days: 'M', time: '09:00-09:50' }], inst: 'Shukirgaliyev', room: '7E.125/2' },
+              { id: '2R', cap: 60, times: [{ days: 'M', time: '10:00-10:50' }], inst: 'Shukirgaliyev', room: '7E.125/2' },
+              { id: '3R', cap: 60, times: [{ days: 'M', time: '12:00-12:50' }], inst: 'Koshkinbayeva', room: '7E.125/2' },
+              { id: '5R', cap: 60, times: [{ days: 'M', time: '13:00-13:50' }], inst: 'Koshkinbayeva', room: '7E.125/2' },
+              { id: '6R', cap: 60, times: [{ days: 'W', time: '09:00-09:50' }], inst: 'Shukirgaliyev', room: '7E.125/2' },
+              { id: '7R', cap: 60, times: [{ days: 'W', time: '10:00-10:50' }], inst: 'Shukirgaliyev', room: '7E.125/2' },
+              { id: '8R', cap: 60, times: [{ days: 'W', time: '12:00-12:50' }], inst: 'Koshkinbayeva', room: '7E.125/2' },
+              { id: '9R', cap: 60, times: [{ days: 'W', time: '13:00-13:50' }], inst: 'Koshkinbayeva', room: '7E.125/2' },
+              { id: '10R', cap: 60, times: [{ days: 'F', time: '09:00-09:50' }], inst: 'Shukirgaliyev', room: '7E.125/2' },
+              { id: '11R', cap: 60, times: [{ days: 'F', time: '10:00-10:50' }], inst: 'Shukirgaliyev', room: '7E.125/2' },
+              { id: '12R', cap: 60, times: [{ days: 'F', time: '12:00-12:50' }], inst: 'Koshkinbayeva', room: '7E.125/2' }
+            ]
+          },
+          {
+            key: 'lab', label: 'Laboratory',
+            sections: [
+              { id: '1PLb', cap: 34, times: [{ days: 'M', time: '09:00-11:50' }], inst: 'Mereke Tontayeva', room: '9.202' },
+              { id: '2PLb', cap: 34, times: [{ days: 'M', time: '12:00-14:50' }], inst: 'Mereke Tontayeva', room: '9.202' },
+              { id: '3PLb', cap: 34, times: [{ days: 'T', time: '09:00-11:50' }], inst: 'Mereke Tontayeva', room: '9.202' },
+              { id: '4PLb', cap: 34, times: [{ days: 'T', time: '12:00-14:50' }], inst: 'Mereke Tontayeva', room: '9.202' },
+              { id: '5PLb', cap: 34, times: [{ days: 'W', time: '09:00-11:50' }], inst: 'Mereke Tontayeva', room: '9.202' },
+              { id: '16PLb', cap: 35, times: [{ days: 'W', time: '12:00-14:50' }], inst: 'Mereke Tontayeva', room: '9.202' },
+              { id: '6PLb', cap: 35, times: [{ days: 'W', time: '15:00-17:50' }], inst: 'Mereke Tontayeva', room: '9.202' },
+              { id: '7PLb', cap: 35, times: [{ days: 'R', time: '09:00-11:50' }], inst: 'Mereke Tontayeva', room: '9.202' },
+              { id: '8PLb', cap: 35, times: [{ days: 'R', time: '12:00-14:50' }], inst: 'Mereke Tontayeva', room: '9.202' },
+              { id: '9PLb', cap: 35, times: [{ days: 'F', time: '09:00-11:50' }], inst: 'Mereke Tontayeva', room: '9.202' },
+              { id: '10PLb', cap: 35, times: [{ days: 'F', time: '12:00-14:50' }], inst: 'Mereke Tontayeva', room: '9.202' }
+            ]
+          }
+        ]
+      },
+      {
+        id: 'BIOL 101', title: 'Introductory Biology', importance: 'nat_sci', rank: 41, tier: 3,
+        usCr: 3, ects: 6, minGrade: 'D', roleBadge: 'Natural Sci Elective',
+        prereqs: [], coreqs: [], antireqs: ['BIOL 110'],
+        prereqText: 'None', coreqText: 'None', antireqText: 'BIOL 110 (C-)', prioNote: '3rd Prio: GSB, SCAI, SSH, SoE',
+        components: [{
+          key: 'lec', label: 'Lecture',
+          sections: [
+            { id: '1L', cap: 75, times: [{ days: 'TR', time: '09:00-10:15' }], inst: 'Radmir Sarsenov', room: '7E.329' },
+            { id: '3L', cap: 75, times: [{ days: 'MWF', time: '10:00-10:50' }], inst: 'Burkitkan Akbay', room: 'Blue Hall' },
+            { id: '5L', cap: 75, times: [{ days: 'TR', time: '10:30-11:45' }], inst: 'Zarina Sautbayeva', room: '5.103' },
+            { id: '2L', cap: 75, times: [{ days: 'MWF', time: '13:00-13:50' }], inst: 'Aigerim Soltabayeva', room: 'Blue Hall' },
+            { id: '4L', cap: 75, times: [{ days: 'TR', time: '16:30-17:45' }], inst: 'yingqiu Xie', room: 'Green Hall' }
+          ]
+        }]
+      },
+      {
+        id: 'PHYS 202', title: 'Introductory Astrophysics', importance: 'nat_sci', rank: 42, tier: 2,
+        usCr: 3, ects: 6, minGrade: 'D', roleBadge: 'Natural Sci Elective',
+        prereqs: ['PHYS 162'], coreqs: [], antireqs: [],
+        prereqText: 'PHYS 162 Physics II (C-)', coreqText: 'None', antireqText: 'None', prioNote: '2nd Prio: GSB, SCAI, SSH, SoE, SoM',
+        components: [{ key: 'lec', label: 'Lecture', sections: [{ id: '1L', cap: 55, times: [{ days: 'TR', time: '10:30-11:45' }], inst: 'Dana Alina', room: '7E.125/2' }] }]
+      },
+
+      // --- SS / HUM & OPEN ---
+      {
+        id: 'WCS 200', title: 'Introduction to Public Speaking', importance: 'ss_open', rank: 50, tier: 1,
+        usCr: 3, ects: 6, minGrade: 'D', roleBadge: 'SS / Hum Elective',
+        prereqs: ['WCS 150'], coreqs: [], antireqs: ['WCS 210'],
+        prereqText: 'WCS 150 / ASC 100 (C-)', coreqText: 'None', antireqText: 'WCS 210/ASC 200', prioNote: '1st Prio: 2 year UG SCAI',
+        components: [{ key: 'lec', label: 'Lecture', sections: [{ id: '1L', cap: 30, times: [{ days: 'MWF', time: '18:00-18:50' }], inst: 'Yamen Rahvan', room: '9.105' }] }]
+      },
+      {
+        id: 'WCS 210', title: 'Academic Writing & Sci Comm', importance: 'ss_open', rank: 51, tier: 2,
+        usCr: 3, ects: 6, minGrade: 'D', roleBadge: 'SS / Hum Elective',
+        prereqs: ['WCS 150'], coreqs: [], antireqs: ['WCS 200', 'WCS 240'],
+        prereqText: 'ASC 100/WCS 150 (C-) OR IELTS 6.5–9', coreqText: 'None', antireqText: 'WCS 200, 220, 230, 240, 250, 260, 270', prioNote: '1st: 1yr • 2nd Prio: SCAI',
+        components: [{
+          key: 'lec', label: 'Section',
+          sections: [
+            { id: '7L', cap: 36, times: [{ days: 'MWF', time: '09:00-09:50' }], inst: 'Samira Esat', room: '9.105' },
+            { id: '6L', cap: 36, times: [{ days: 'MWF', time: '10:00-10:50' }], inst: 'Samira Esat', room: '9.105' },
+            { id: '37L', cap: 36, times: [{ days: 'MWF', time: '11:00-11:50' }], inst: 'Andrew Drybrough', room: '8.327' },
+            { id: '3L', cap: 36, times: [{ days: 'MWF', time: '12:00-12:50' }], inst: 'Samira Esat', room: '9.105' },
+            { id: '36L', cap: 36, times: [{ days: 'MWF', time: '13:00-13:50' }], inst: 'Andrew Drybrough', room: '8.327' },
+            { id: '5L', cap: 36, times: [{ days: 'MWF', time: '14:00-14:50' }], inst: 'Andrew Drybrough', room: '8.327' },
+            { id: '11L', cap: 36, times: [{ days: 'MWF', time: '15:00-15:50' }], inst: 'Fariza Tolesh', room: '8.327' },
+            { id: '12L', cap: 36, times: [{ days: 'MWF', time: '16:00-16:50' }], inst: 'Fariza Tolesh', room: '8.327' },
+            { id: '32L', cap: 30, times: [{ days: 'TR', time: '09:00-10:15' }], inst: 'Adam Hefty', room: '3.407' },
+            { id: '29L', cap: 30, times: [{ days: 'TR', time: '10:30-11:45' }], inst: 'Carlos Abaunza', room: '9.105' },
+            { id: '19L', cap: 30, times: [{ days: 'TR', time: '12:00-13:15' }], inst: 'James Swider', room: '8.327' },
+            { id: '20L', cap: 36, times: [{ days: 'TR', time: '15:00-16:15' }], inst: 'James Swider', room: '8.327' },
+            { id: '21L', cap: 36, times: [{ days: 'TR', time: '16:30-17:45' }], inst: 'James Swider', room: '8.327' }
+          ]
+        }]
+      },
+      {
+        id: 'WCS 240', title: 'Writing for Digital Media', importance: 'ss_open', rank: 52, tier: 1,
+        usCr: 3, ects: 6, minGrade: 'D', roleBadge: 'Open Elective',
+        prereqs: ['WCS 150'], coreqs: [], antireqs: ['WCS 210'],
+        prereqText: 'WCS 150 / ASC 100 (C-)', coreqText: 'None', antireqText: 'WCS 210/ASC 200', prioNote: '1st Prio: 2 year UG SCAI',
+        components: [{ key: 'lec', label: 'Lecture', sections: [{ id: '2L', cap: 30, times: [{ days: 'TR', time: '15:00-16:15' }], inst: 'Brandon Brock', room: '6.522' }] }]
+      },
+      {
+        id: 'SOC 213', title: 'Work and Society', importance: 'ss_open', rank: 53, tier: 2,
+        usCr: 3, ects: 6, minGrade: 'D', roleBadge: 'Open Elective',
+        prereqs: [], coreqs: [], antireqs: [],
+        prereqText: 'None', coreqText: 'None', antireqText: 'None', prioNote: '1st: Socio/Anthro • 2nd Prio: SCAI',
+        components: [{
+          key: 'lec', label: 'Lecture',
+          sections: [
+            { id: '1L', cap: 27, times: [{ days: 'MWF', time: '14:00-14:50' }], inst: 'Karina Matkarimova', room: '8.310' },
+            { id: '2L', cap: 27, times: [{ days: 'MWF', time: '15:00-15:50' }], inst: 'Karina Matkarimova', room: '8.310' }
+          ]
+        }]
+      },
+      {
+        id: 'ECON 120', title: 'Managerial Economics', importance: 'ss_open', rank: 54, tier: 2,
+        usCr: 3, ects: 6, minGrade: 'D', roleBadge: 'Open Elective',
+        prereqs: [], coreqs: [], antireqs: [],
+        prereqText: 'None', coreqText: 'None', antireqText: 'None', prioNote: '1st: SoE • 2nd Prio: SCAI, SoM',
+        components: [{ key: 'lec', label: 'Lecture', sections: [{ id: '1L', cap: 200, times: [{ days: 'TR', time: '13:30-14:45' }], inst: 'Aigerim Sarsenbayeva', room: 'Blue Hall' }] }]
+      },
+      {
+        id: 'ECON 101', title: 'Intro to Microeconomics', importance: 'ss_open', rank: 55, tier: 3,
+        usCr: 3, ects: 6, minGrade: 'D', roleBadge: 'Open Elective',
+        prereqs: [], coreqs: [], antireqs: [],
+        prereqText: 'None', coreqText: 'Pick 1 Lecture + 1 Tutorial', antireqText: 'None', prioNote: '1st: GSB • 2nd: Math/SSH • 3rd Prio: SCAI',
+        components: [
+          {
+            key: 'lec', label: 'Lecture',
+            sections: [
+              { id: '2L', cap: 170, times: [{ days: 'TR', time: '10:30-11:45' }], inst: 'Galiya Sagyndykova', room: 'Blue Hall' },
+              { id: '1L', cap: 170, times: [{ days: 'TR', time: '12:00-13:15' }], inst: 'Aigerim Sarsenbayeva', room: 'Blue Hall' }
+            ]
+          },
+          {
+            key: 'tut', label: 'Tutorial',
+            sections: [
+              { id: '1T', cap: 65, times: [{ days: 'M', time: '18:00-18:50' }], inst: 'Aigerim Sarsenbayeva', room: '(C3) 1009' },
+              { id: '2T', cap: 65, times: [{ days: 'M', time: '19:00-19:50' }], inst: 'Aigerim Sarsenbayeva', room: '(C3) 1009' },
+              { id: '3T', cap: 65, times: [{ days: 'T', time: '18:00-18:50' }], inst: 'Aigerim Sarsenbayeva', room: '(C3) 1009' }
+            ]
+          }
+        ]
+      },
+      {
+        id: 'PLS 101', title: 'Intro to Political Science', importance: 'ss_open', rank: 56, tier: 3,
+        usCr: 3, ects: 6, minGrade: 'D', roleBadge: 'Open Elective',
+        prereqs: [], coreqs: [], antireqs: [],
+        prereqText: 'None', coreqText: 'None', antireqText: 'None', prioNote: '3rd Prio: SCAI, GSB, SSH, SoE, SoM',
+        components: [{ key: 'lec', label: 'Lecture', sections: [{ id: '1L', cap: 80, times: [{ days: 'TR', time: '12:00-13:15' }], inst: 'Neil Collins', room: 'Green Hall' }] }]
+      },
+      {
+        id: 'ANT 110', title: 'Intro to Sociocultural Anthropology', importance: 'ss_open', rank: 57, tier: 3,
+        usCr: 3, ects: 6, minGrade: 'D', roleBadge: 'Open Elective',
+        prereqs: [], coreqs: [], antireqs: [],
+        prereqText: 'None', coreqText: 'None', antireqText: 'None', prioNote: '3rd Prio: SCAI, SSH, SoE',
+        components: [{ key: 'lec', label: 'Lecture', sections: [{ id: '1L', cap: 150, times: [{ days: 'TR', time: '13:30-14:45' }], inst: 'Russell Zanca', room: 'Green Hall' }] }]
+      },
+      {
+        id: 'PHIL 213', title: 'Ethics of AI', importance: 'ss_open', rank: 58, tier: 3,
+        usCr: 3, ects: 6, minGrade: 'D', roleBadge: 'Open Elective',
+        prereqs: ['PHIL 210'], coreqs: [], antireqs: [],
+        prereqText: 'PHIL 210 Ethics (C and above)', coreqText: 'None', antireqText: 'None', prioNote: '3rd Prio: SCAI, GSB, SSH, SoE, SoM',
+        components: [{ key: 'lec', label: 'Lecture', sections: [{ id: '1L', cap: 30, times: [{ days: 'TR', time: '13:30-14:45' }], inst: 'Siegfried Van Duffel', room: '9.204' }] }]
+      },
+      {
+        id: 'LING 278', title: "Sounds of the World's Languages", importance: 'ss_open', rank: 59, tier: 3,
+        usCr: 3, ects: 6, minGrade: 'D', roleBadge: 'SS / Hum Elective',
+        prereqs: [], coreqs: [], antireqs: [],
+        prereqText: 'None', coreqText: 'None', antireqText: 'None', prioNote: '3rd Prio: SCAI, GSB, SSH, SoE, SoM',
+        components: [{ key: 'lec', label: 'Lecture', sections: [{ id: '1L', cap: 28, times: [{ days: 'TR', time: '09:00-10:15' }], inst: 'Benjamin Brosig', room: '8.322A' }] }]
+      },
+      {
+        id: 'LING 131', title: 'Introduction to Linguistics', importance: 'ss_open', rank: 60, tier: 4,
+        usCr: 3, ects: 6, minGrade: 'D', roleBadge: 'SS / Hum Elective',
+        prereqs: [], coreqs: [], antireqs: [],
+        prereqText: 'None', coreqText: 'None', antireqText: 'None', prioNote: '1st: Ling • 2nd: 1yr UG • 4th Col: SCAI',
+        components: [{ key: 'lec', label: 'Lecture', sections: [{ id: '1L', cap: 100, times: [{ days: 'MWF', time: '16:00-16:50' }], inst: 'Olga Potanina', room: 'Blue Hall' }] }]
+      },
+      {
+        id: 'POL 101', title: 'Beginning Polish', importance: 'ss_open', rank: 61, tier: 4,
+        usCr: 4, ects: 8, minGrade: 'D', roleBadge: 'General Elective',
+        prereqs: [], coreqs: [], antireqs: [],
+        prereqText: 'None', coreqText: 'None', antireqText: 'None', prioNote: '4th Prio Col: 2 year UG SCAI',
+        components: [{
+          key: 'lec', label: 'Section',
+          sections: [
+            { id: '1L', cap: 24, times: [{ days: 'MTWR', time: '09:00-09:50' }], inst: 'Katarzyna Galaj', room: '8.508' },
+            { id: '2L', cap: 24, times: [{ days: 'MTWR', time: '10:00-10:50' }], inst: 'Katarzyna Galaj', room: '8.508' }
+          ]
+        }]
+      },
+      {
+        id: 'KOR 101', title: 'Beginning Korean I', importance: 'ss_open', rank: 62, tier: 4,
+        usCr: 4, ects: 8, minGrade: 'D', roleBadge: 'General Elective',
+        prereqs: [], coreqs: [], antireqs: [],
+        prereqText: 'None', coreqText: 'None', antireqText: 'None', prioNote: '4th Prio Col: 2 year UG SCAI',
+        components: [{
+          key: 'lec', label: 'Section',
+          sections: [
+            { id: '1L', cap: 25, times: [{ days: 'MTWR', time: '15:00-15:50' }], inst: 'TBA', room: '8.508' },
+            { id: '2L', cap: 25, times: [{ days: 'MTWR', time: '16:00-16:50' }], inst: 'TBA', room: '8.508' }
+          ]
+        }]
+      }
+    ];
+
+    const TAKEN_CATALOG = [
+      { id: 'CSCI 151', label: 'CSCI 151 (Prog Sci/Eng)' },
+      { id: 'CSCI 152', label: 'CSCI 152 (Data Struct)' },
+      { id: 'MATH 161', label: 'MATH 161 (Calc I)' },
+      { id: 'MATH 162', label: 'MATH 162 (Calc II)' },
+      { id: 'MATH 251', label: 'MATH 251 (Discrete)' },
+      { id: 'MATH 273', label: 'MATH 273 (Linear Alg)' },
+      { id: 'WCS 150', label: 'WCS 150 / ASC 100' },
+      { id: 'HST 100', label: 'HST 100 (Hist of KZ)' },
+      { id: 'PHYS 161', label: 'PHYS 161 (Physics I)' },
+      { id: 'PHYS 162', label: 'PHYS 162 (Physics II)' },
+      { id: 'KAZ 150', label: 'KAZ 150' },
+      { id: 'KAZ 201', label: 'KAZ 201' },
+      { id: 'KAZ 202', label: 'KAZ 202' },
+      { id: 'KAZ 300', label: 'KAZ 300' },
+      { id: 'CSCI 231', label: 'CSCI 231 (CSO)' },
+      { id: 'CSCI 235', label: 'CSCI 235 (Prog Lang)' },
+      { id: 'MATH 263', label: 'MATH 263 (Calc III)' },
+      { id: 'MATH 274', label: 'MATH 274 (Diff Eq)' },
+      { id: 'BUS 101', label: 'BUS 101' },
+      { id: 'PHIL 210', label: 'PHIL 210 (Ethics)' }
+    ];
+
+    const PRESET_STRICT = ['CSCI 151', 'CSCI 152', 'MATH 161', 'MATH 162', 'MATH 251', 'MATH 273'];
+    const PRESET_TYPICAL = ['CSCI 151', 'CSCI 152', 'MATH 161', 'MATH 162', 'MATH 251', 'MATH 273', 'WCS 150', 'HST 100', 'PHYS 161', 'KAZ 150', 'KAZ 201', 'KAZ 202'];
+    const MANDATORY_CORE = ['CSCI 270', 'CSCI 272', 'ROBT 206', 'MATH 321'];
+    const KAZAKH_IDS = ['KAZ 300', 'KAZ 201', 'KAZ 202'];
+    const MIN_CREDITS = 24, MAX_CREDITS = 36;
+    const DAYS = [
+      { id: 'M', label: 'Mon', full: 'Monday' },
+      { id: 'T', label: 'Tue', full: 'Tuesday' },
+      { id: 'W', label: 'Wed', full: 'Wednesday' },
+      { id: 'R', label: 'Thu', full: 'Thursday' },
+      { id: 'F', label: 'Fri', full: 'Friday' }
+    ];
+    const DEFAULT_START_MIN = 8 * 60, DEFAULT_END_MIN = 19 * 60;
+
+    const parseTime = (str) => {
+      const [s, e] = str.split('-');
+      const [sh, sm] = s.split(':').map(Number);
+      const [eh, em] = e.split(':').map(Number);
+      return { start: sh * 60 + sm, end: eh * 60 + em };
+    };
+    const fmtMin = (m) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+    const fmtGap = (m) => m >= 60 ? `${Math.floor(m / 60)}h${m % 60 ? ` ${m % 60}m` : ''}` : `${m}m`;
+    const esc = (v) => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+    COURSES.forEach(c => {
+      c.components.forEach(comp => {
+        comp.sections.forEach(s => {
+          s.sessions = s.times.map(t => ({ days: t.days.split(''), ...parseTime(t.time) }));
+          s.timePretty = s.times.map(t => t.days.split('').map(d => `${d} - ${t.time.replace('-', '/')}`).join('; ')).join('; ');
+        });
+      });
+    });
+
+    // ==================== STATE ====================
+    let plans = { A: {}, B: {}, C: {} }; // { courseId: { lec: '1L', lab: '4Lb' } }
+    let activePlan = 'A';
+    let taken = [...PRESET_TYPICAL];
+    let activeCategory = 'all';
+    let collapsedGroups = { mandatory: false, future_core: false, tech_elective: true, nat_sci: true, ss_open: true };
+    let activeCourseId = 'CSCI 270';
+    let draftSel = {}; // staged component sections for activeCourseId
+    let hoverPreview = null; // { courseId, compKey, section }
+    let prefs = { no8am: true, compact: true, friLight: false };
+    let calMobileMode = 'day';
+
+    try {
+      const saved = JSON.parse(localStorage.getItem('nu_cs29_sp27_v2') || 'null');
+      if (saved) {
+        if (saved.plans) plans = { A: {}, B: {}, C: {}, ...saved.plans };
+        if (saved.activePlan && plans[saved.activePlan]) activePlan = saved.activePlan;
+        if (Array.isArray(saved.taken)) taken = saved.taken;
+        if (saved.collapsedGroups) collapsedGroups = { ...collapsedGroups, ...saved.collapsedGroups };
+        if (saved.prefs) prefs = { ...prefs, ...saved.prefs };
+      }
+    } catch { }
+
+    function persist() {
+      try {
+        localStorage.setItem('nu_cs29_sp27_v2', JSON.stringify({ plans, activePlan, taken, collapsedGroups, prefs }));
+      } catch { }
+    }
+
+    const getReg = () => plans[activePlan];
+
+    function sessionsOverlap(a, b) {
+      for (const s1 of a) {
+        for (const s2 of b) {
+          if (s1.days.some(d => s2.days.includes(d)) && s1.start < s2.end && s1.end > s2.start) return true;
+        }
+      }
+      return false;
+    }
+
+    // Check conflict against ALL registered sections except the same course (or against draft sibling components)
+    function getConflict(courseId, compKey, section, includeDraftSiblings = true) {
+      const reg = getReg();
+      for (const [cid, compMap] of Object.entries(reg)) {
+        if (cid === courseId) continue;
+        const c = COURSES.find(x => x.id === cid);
+        if (!c) continue;
+        for (const [ck, sid] of Object.entries(compMap || {})) {
+          const comp = c.components.find(k => k.key === ck);
+          const sec = comp?.sections.find(s => s.id === sid);
+          if (sec && sessionsOverlap(section.sessions, sec.sessions)) return `${cid} (${sid})`;
+        }
+      }
+      if (includeDraftSiblings && courseId === activeCourseId) {
+        const c = COURSES.find(x => x.id === courseId);
+        for (const [ck, sid] of Object.entries(draftSel)) {
+          if (ck === compKey || !sid) continue;
+          const comp = c?.components.find(k => k.key === ck);
+          const sec = comp?.sections.find(s => s.id === sid);
+          if (sec && sessionsOverlap(section.sessions, sec.sessions)) return `${ck.toUpperCase()} (${sid})`;
+        }
+      }
+      return null;
+    }
+
+    function getTotalCredits(reg = getReg()) {
+      return Object.keys(reg).reduce((sum, cid) => {
+        const c = COURSES.find(x => x.id === cid);
+        return sum + (c ? c.ects : 0);
+      }, 0);
+    }
+
+    function getEligibility(course, reg = getReg()) {
+      const takenSet = new Set(taken);
+      const activeSet = new Set([...taken, ...Object.keys(reg)]);
+      if (takenSet.has(course.id)) return { ok: false, reason: 'ALREADY TAKEN' };
+      const missPre = course.prereqs.filter(p => !takenSet.has(p));
+      if (missPre.length) return { ok: false, reason: `Needs ${missPre.join(' & ')}` };
+      const missCo = course.coreqs.filter(co => !activeSet.has(co));
+      if (missCo.length) return { ok: false, reason: `Coreq: ${missCo.join(' & ')}` };
+      const hitAnti = course.antireqs.filter(a => activeSet.has(a));
+      if (hitAnti.length) return { ok: false, reason: `AntiReq: ${hitAnti.join(', ')}` };
+      return { ok: true, reason: null };
+    }
+
+    function evaluateSectionFit(courseId, section, regOverride = getReg()) {
+      const daySlots = { M: [], T: [], W: [], R: [], F: [] };
+      let hasAny = false;
+      Object.entries(regOverride).forEach(([cid, compMap]) => {
+        if (cid === courseId) return;
+        const c = COURSES.find(x => x.id === cid);
+        if (!c) return;
+        Object.entries(compMap || {}).forEach(([ck, sid]) => {
+          const sec = c.components.find(k => k.key === ck)?.sections.find(s => s.id === sid);
+          if (!sec) return;
+          hasAny = true;
+          sec.sessions.forEach(ss => ss.days.forEach(d => daySlots[d]?.push({ start: ss.start, end: ss.end })));
+        });
+      });
+
+      const earliest = Math.min(...section.sessions.map(s => s.start));
+      const latest = Math.max(...section.sessions.map(s => s.end));
+      const secDays = new Set(section.sessions.flatMap(s => s.days));
+
+      if (!hasAny) {
+        let sc = (earliest >= 10 * 60 && latest <= 16 * 60) ? 85 : 68;
+        const notes = [];
+        if (earliest < 9 * 60) { sc -= prefs.no8am ? 35 : 15; notes.push('Early 8 AM'); }
+        else if (latest > 18 * 60) { sc -= 12; notes.push('Evening slot'); }
+        else notes.push('Balanced midday start');
+        if (prefs.friLight && !secDays.has('F')) { sc += 15; notes.push('Keeps Fri clear'); }
+        return { score: sc, suggested: sc >= 82, note: notes.join(' • '), tone: sc >= 82 ? 'good' : sc < 55 ? 'warn' : 'neutral' };
+      }
+
+      let score = 65;
+      let minAdj = Infinity, maxGap = 0, shared = 0, addedDays = 0;
+      secDays.forEach(d => {
+        const list = daySlots[d] || [];
+        if (!list.length) { addedDays++; return; }
+        shared++;
+        let near = Infinity;
+        list.forEach(ex => {
+          const g = ex.end <= section.sessions[0].start ? section.sessions[0].start - ex.end : (ex.start >= section.sessions[0].end ? ex.start - section.sessions[0].end : 0);
+          if (g < near) near = g;
+        });
+        if (near < minAdj) minAdj = near;
+        if (near > maxGap) maxGap = near;
+      });
+
+      const notes = [];
+      if (minAdj <= 20) {
+        score += prefs.compact ? 36 : 24;
+        notes.push(minAdj === 0 ? 'Back-to-back (0m window)' : `No big window (${fmtGap(minAdj)} gap)`);
+      } else if (minAdj <= 65) {
+        score += 18;
+        notes.push(`Short break (${fmtGap(minAdj)})`);
+      } else if (maxGap >= 110 && shared > 0) {
+        score -= prefs.compact ? 30 : 18;
+        notes.push(`${fmtGap(maxGap)} window between classes`);
+      }
+
+      if (shared > 0 && addedDays === 0) { score += 14; notes.push('Same-day cluster'); }
+      else if (addedDays > 0 && shared === 0) { score -= 8; notes.push(`Adds ${Array.from(secDays).join('/')}`); }
+
+      if (prefs.friLight && !secDays.has('F') && daySlots.F.length === 0) {
+        score += 12;
+        notes.push('Keeps Fri free');
+      }
+      if (earliest < 9 * 60) {
+        score -= prefs.no8am ? 35 : 10;
+        if (notes.length < 2) notes.push('8 AM start');
+      } else if (latest > 18 * 60) {
+        score -= 8;
+        if (notes.length < 2) notes.push('Evening class');
+      }
+
+      return {
+        score,
+        suggested: score >= 85,
+        note: notes.join(' • ') || 'Clean fit',
+        tone: score >= 88 ? 'good' : score < 55 ? 'warn' : 'neutral'
+      };
+    }
+
+    // ==================== INTERACTIONS ====================
+    function openCourseInInspector(courseId, fromMobile = true) {
+      activeCourseId = courseId;
+      hoverPreview = null;
+      const c = COURSES.find(x => x.id === courseId);
+      const reg = getReg()[courseId];
+      draftSel = {};
+      if (c) {
+        c.components.forEach(comp => {
+          if (reg && reg[comp.key]) {
+            draftSel[comp.key] = reg[comp.key];
+          } else {
+            // Pre-select the best non-conflicting section in draft (user still clicks Register!)
+            const open = comp.sections
+              .filter(s => !getConflict(courseId, comp.key, s, false))
+              .sort((a, b) => evaluateSectionFit(courseId, b).score - evaluateSectionFit(courseId, a).score);
+            if (open.length) draftSel[comp.key] = open[0].id;
+          }
+        });
+      }
+      renderAll();
+      if (fromMobile && typeof window !== 'undefined' && window.innerWidth < 1024) {
+        setMobileTab('inspector');
+      }
+    }
+
+    function pickDraftSection(compKey, sectionId) {
+      draftSel[compKey] = sectionId;
+      hoverPreview = null;
+      renderInspector();
+      renderCalendar();
+    }
+
+    function registerDraftCourse() {
+      const c = COURSES.find(x => x.id === activeCourseId);
+      if (!c) return;
+      const reg = getReg();
+      const isNew = !reg[c.id];
+      if (isNew && getTotalCredits() + c.ects > MAX_CREDITS) return;
+      if (!getEligibility(c).ok) return;
+
+      // Ensure every component is chosen & conflict-free
+      const finalMap = {};
+      for (const comp of c.components) {
+        const sid = draftSel[comp.key];
+        const sec = comp.sections.find(s => s.id === sid);
+        if (!sec) return;
+        if (getConflict(c.id, comp.key, sec, true)) return;
+        finalMap[comp.key] = sid;
+      }
+      reg[c.id] = finalMap;
+      hoverPreview = null;
+      persist();
+      renderAll();
+      showToast(`Registered ${c.id} (${Object.values(finalMap).join(' + ')})!`);
+    }
+
+    function dropCourse(courseId) {
+      const reg = getReg();
+      delete reg[courseId];
+      hoverPreview = null;
+      if (activeCourseId === courseId) openCourseInInspector(courseId, false);
+      else renderAll();
+      persist();
+      showToast(`Dropped ${courseId}`);
+    }
+
+    function switchPlan(p) {
+      activePlan = p;
+      hoverPreview = null;
+      ['A', 'B', 'C'].forEach(k => {
+        document.getElementById(`plan-btn-${k}`).className = k === p
+          ? 'px-2 py-1 rounded-md bg-white text-slate-900 shadow-2xs'
+          : 'px-2 py-1 rounded-md text-slate-500 hover:text-slate-800';
+      });
+      openCourseInInspector(activeCourseId, false);
+      persist();
+    }
+
+    function clearPlan() {
+      plans[activePlan] = {};
+      hoverPreview = null;
+      openCourseInInspector(activeCourseId, false);
+      persist();
+    }
+
+    function regHasOverlap(simReg, excludeCid, sessions) {
+      for (const [cid, compMap] of Object.entries(simReg)) {
+        if (cid === excludeCid) continue;
+        const c = COURSES.find(x => x.id === cid);
+        if (!c) continue;
+        for (const [ck, sid] of Object.entries(compMap || {})) {
+          const sec = c.components.find(k => k.key === ck)?.sections.find(s => s.id === sid);
+          if (sec && sessionsOverlap(sessions, sec.sessions)) return true;
+        }
+      }
+      return false;
+    }
+
+    function pickBestSectionCombo(course, simReg) {
+      let best = null;
+      const chosen = {};
+      const allSessions = [];
+
+      function search(idx) {
+        if (idx === course.components.length) {
+          const fit = evaluateSectionFit(course.id, { sessions: allSessions }, simReg);
+          if (!best || fit.score > best.score) best = { map: { ...chosen }, score: fit.score };
+          return;
+        }
+        const comp = course.components[idx];
+        for (const sec of comp.sections) {
+          if (regHasOverlap(simReg, course.id, sec.sessions)) continue;
+          if (sessionsOverlap(allSessions, sec.sessions)) continue;
+          chosen[comp.key] = sec.id;
+          const prevLen = allSessions.length;
+          allSessions.push(...sec.sessions);
+          search(idx + 1);
+          allSessions.length = prevLen;
+          delete chosen[comp.key];
+        }
+      }
+      search(0);
+      return best;
+    }
+
+    function autoFillRemaining() {
+      const reg = getReg();
+      if (Object.keys(reg).length < 3) {
+        return showToast('Register at least 3 courses first to Auto-Fill!');
+      }
+
+      const simReg = JSON.parse(JSON.stringify(reg));
+      const added = [];
+      const blocked = [];
+      let curCredits = getTotalCredits(simReg);
+      const TARGET_CREDITS = 32;
+
+      const tryAddCourse = (c) => {
+        if (!c || simReg[c.id]) return false;
+        if (!getEligibility(c, simReg).ok) return false;
+        if (curCredits + c.ects > MAX_CREDITS) return false;
+        const combo = pickBestSectionCombo(c, simReg);
+        if (!combo) {
+          if (c.importance === 'mandatory') blocked.push(c.id);
+          return false;
+        }
+        simReg[c.id] = combo.map;
+        curCredits += c.ects;
+        added.push(c.id);
+        return true;
+      };
+
+      // 1. Prioritize remaining Mandatory Y2 Spring courses (up to MAX_CREDITS = 36)
+      MANDATORY_CORE.forEach(id => tryAddCourse(COURSES.find(c => c.id === id)));
+
+      // Include at most 1 Kazakh course if not already satisfied
+      if (!KAZAKH_IDS.some(id => simReg[id]) && !taken.includes('KAZ 300')) {
+        for (const kid of KAZAKH_IDS) {
+          if (tryAddCourse(COURSES.find(c => c.id === kid))) break;
+        }
+      }
+
+      // 2. Fill remaining credit needs up to TARGET_CREDITS (32 ECTS) using Later Core -> Tech -> NatSci -> SS/Open
+      const electiveQueue = COURSES.filter(c =>
+        c.importance !== 'mandatory' &&
+        !KAZAKH_IDS.includes(c.id) &&
+        !simReg[c.id]
+      );
+      for (const c of electiveQueue) {
+        if (curCredits >= TARGET_CREDITS) break;
+        tryAddCourse(c);
+      }
+
+      if (!added.length) {
+        return showToast(
+          blocked.length
+            ? `No conflict-free slots left for ${blocked.join(', ')}`
+            : `Already filled (${curCredits} ECTS)!`
+        );
+      }
+
+      plans[activePlan] = simReg;
+      hoverPreview = null;
+      persist();
+      openCourseInInspector(activeCourseId, false);
+      const warn = blocked.length ? ` (skipped ${blocked.join(', ')} due to conflict)` : '';
+      showToast(`Auto-filled +${added.join(', +')} -> ${curCredits} ECTS${warn}`);
+    }
+
+    function toggleTaken(id) {
+      taken = taken.includes(id) ? taken.filter(x => x !== id) : [...taken, id];
+      persist();
+      renderAll();
+    }
+
+    function applyTakenPreset(name) {
+      taken = name === 'strict' ? [...PRESET_STRICT] : [...PRESET_TYPICAL];
+      persist();
+      renderAll();
+    }
+
+    function toggleTakenDrawer() { document.getElementById('taken-drawer').classList.toggle('hidden'); }
+    function setCategory(id) { activeCategory = id; renderAll(); }
+    function toggleGroup(id) { collapsedGroups[id] = !collapsedGroups[id]; persist(); renderAll(); }
+    function togglePref(k) { prefs[k] = !prefs[k]; persist(); renderAll(); }
+
+    function setHoverPreview(courseId, compKey, sectionId) {
+      if (!courseId || !sectionId) {
+        if (hoverPreview !== null) { hoverPreview = null; renderCalendar(); }
+        return;
+      }
+      const c = COURSES.find(x => x.id === courseId);
+      const sec = c?.components.find(k => k.key === compKey)?.sections.find(s => s.id === sectionId);
+      hoverPreview = sec ? { courseId, compKey, sec, tier: c.tier, title: c.title } : null;
+      renderCalendar();
+    }
+
+    function setMobileTab(tab) {
+      const cat = document.getElementById('pane-catalog');
+      const ins = document.getElementById('pane-inspector');
+      const cal = document.getElementById('pane-calendar');
+      [cat, ins, cal].forEach(el => { el.classList.add('hidden'); el.classList.remove('flex'); });
+      const target = tab === 'catalog' ? cat : tab === 'inspector' ? ins : cal;
+      target.classList.remove('hidden'); target.classList.add('flex');
+      ['catalog', 'inspector', 'calendar'].forEach(t => {
+        document.getElementById(`mob-tab-${t}`).className = t === tab
+          ? 'py-2 rounded-lg bg-slate-900 text-white'
+          : 'py-2 rounded-lg bg-slate-100 text-slate-700';
+      });
+    }
+
+    function setCalMobileMode(mode) {
+      calMobileMode = mode;
+      document.getElementById('cal-mode-day').className = mode === 'day' ? 'px-2 py-0.5 rounded bg-white text-slate-900 shadow-2xs' : 'px-2 py-0.5 rounded text-slate-600';
+      document.getElementById('cal-mode-week').className = mode === 'week' ? 'px-2 py-0.5 rounded bg-white text-slate-900 shadow-2xs' : 'px-2 py-0.5 rounded text-slate-600';
+      const dv = document.getElementById('cal-day-view'), wv = document.getElementById('cal-week-view');
+      if (mode === 'day') { dv.classList.remove('hidden'); wv.classList.add('hidden'); wv.classList.add('lg:block'); }
+      else { dv.classList.add('hidden'); wv.classList.remove('hidden'); }
+    }
+
+    function showToast(msg) {
+      const t = document.getElementById('toast-bar');
+      if (!t) return;
+      t.textContent = msg;
+      t.classList.remove('hidden');
+      clearTimeout(t._tid);
+      t._tid = setTimeout(() => t.classList.add('hidden'), 2200);
+    }
+
+    function copyScheduleText() {
+      const entries = Object.entries(getReg());
+      if (!entries.length) return showToast('Select at least 1 course first!');
+      const lines = [`Spring '27 Plan ${activePlan} (${getTotalCredits()} ECTS):`];
+      entries.forEach(([cid, compMap]) => {
+        const c = COURSES.find(x => x.id === cid);
+        const secs = c.components.map(k => {
+          const s = k.sections.find(x => x.id === compMap[k.key]);
+          return s ? `${s.id} (${s.times.map(t => `${t.days} ${t.time}`).join('+')})` : '';
+        }).filter(Boolean).join(' + ');
+        lines.push(`• ${cid} (${c.ects} ECTS): ${secs}`);
+      });
+      navigator.clipboard?.writeText(lines.join('\n'));
+      showToast('Copied schedule summary to clipboard!');
+    }
+
+    function exportICS() {
+      const entries = Object.entries(getReg());
+      if (!entries.length) return showToast('Register courses before exporting .ics!');
+      // Spring 2027 starts Mon Jan 11, 2027 through Apr 23, 2027
+      const dayMap = { M: ['20270111', 'MO'], T: ['20270112', 'TU'], W: ['20270113', 'WE'], R: ['20270114', 'TH'], F: ['20270115', 'FR'] };
+      const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//NU CS Schedule Planner//EN'];
+      entries.forEach(([cid, compMap]) => {
+        const c = COURSES.find(x => x.id === cid);
+        c?.components.forEach(comp => {
+          const s = comp.sections.find(x => x.id === compMap[comp.key]);
+          if (!s) return;
+          s.sessions.forEach(sess => {
+            sess.days.forEach(d => {
+              const [dt, byd] = dayMap[d];
+              const st = `${String(Math.floor(sess.start / 60)).padStart(2, '0')}${String(sess.start % 60).padStart(2, '0')}00`;
+              const en = `${String(Math.floor(sess.end / 60)).padStart(2, '0')}${String(sess.end % 60).padStart(2, '0')}00`;
+              lines.push('BEGIN:VEVENT', `SUMMARY:${cid} ${s.id} (${c.title})`, `LOCATION:${s.room}`, `DESCRIPTION:${s.inst}`, `DTSTART;TZID=Asia/Almaty:${dt}T${st}`, `DTEND;TZID=Asia/Almaty:${dt}T${en}`, `RRULE:FREQ=WEEKLY;UNTIL=20270423T235959Z;BYDAY=${byd}`, 'END:VEVENT');
+            });
+          });
+        });
+      });
+      lines.push('END:VCALENDAR');
+      const blob = new Blob([lines.join('\r\n')], { type: 'text/calendar' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = `NU_Spring27_Plan${activePlan}.ics`;
+      a.click();
+      showToast('Downloaded Spring 2027 .ics file!');
+    }
+
+    // ==================== RENDER FUNCTIONS ====================
+    function renderAll() {
+      const reg = getReg();
+      const total = getTotalCredits();
+      const cp = document.getElementById('credit-pill');
+      const cb = document.getElementById('credit-bar');
+      const pct = Math.min(100, Math.round((total / MAX_CREDITS) * 100));
+      cb.style.width = `${pct}%`;
+      cb.className = `h-full rounded-full transition-all duration-300 ${total === 0 ? 'bg-slate-400' : total < MIN_CREDITS ? 'bg-amber-500' : 'bg-emerald-500'}`;
+      cp.textContent = total === 0 ? `0 / ${MIN_CREDITS}–${MAX_CREDITS} ECTS` : total < MIN_CREDITS ? `${total} ECTS (${MIN_CREDITS - total}+ more)` : `${total} / ${MAX_CREDITS} ECTS ✓`;
+      cp.className = `font-bold ${total === 0 ? 'text-slate-700' : total < MIN_CREDITS ? 'text-amber-800' : 'text-emerald-700'}`;
+
+      const mandDone = MANDATORY_CORE.filter(id => reg[id] || taken.includes(id)).length
+        + (KAZAKH_IDS.some(id => reg[id]) || taken.includes('KAZ 300') ? 1 : 0);
+      const mp = document.getElementById('mandatory-pill');
+      mp.textContent = `Mandatory Y2: ${mandDone}/5`;
+      mp.className = `px-2.5 py-1 rounded-full font-bold text-[11px] border ${mandDone === 5 ? 'bg-emerald-100 text-emerald-800 border-emerald-300' : 'bg-rose-50 text-rose-700 border-rose-200'}`;
+
+      const regCount = Object.keys(reg).length;
+      const af = document.getElementById('autofill-btn');
+      if (af) {
+        const unlocked = regCount >= 3;
+        af.disabled = !unlocked;
+        af.textContent = unlocked ? '✨ Auto-Fill' : `Auto-Fill (${regCount}/3)`;
+        af.title = unlocked
+          ? 'Auto-fill remaining needed courses (keeps your registered courses)'
+          : `Register ${3 - regCount} more course${3 - regCount > 1 ? 's' : ''} to unlock Auto-Fill`;
+        af.className = unlocked
+          ? 'px-2.5 py-1.5 rounded-lg font-bold text-[11px] border transition bg-indigo-600 text-white border-indigo-600 hover:bg-indigo-700 shadow-2xs'
+          : 'px-2.5 py-1.5 rounded-lg font-bold text-[11px] border transition bg-slate-100 text-slate-400 border-slate-200 cursor-not-allowed';
+      }
+
+      document.getElementById('taken-toggle-label').textContent = `✓ Taken (${taken.length}) ▾`;
+      document.getElementById('taken-grid').innerHTML = TAKEN_CATALOG.map(tc => `
+        <label class="flex items-center gap-1.5 truncate cursor-pointer">
+          <input type="checkbox" ${taken.includes(tc.id) ? 'checked' : ''} onchange="toggleTaken('${tc.id}')" />
+          <span class="truncate">${esc(tc.label)}</span>
+        </label>`).join('');
+
+      document.getElementById('cat-pills').innerHTML = [{ id: 'all', short: 'All' }, ...IMPORTANCE_GROUPS].map(g => `
+        <button onclick="setCategory('${g.id}')" class="px-2.5 py-1 rounded-full shrink-0 transition ${activeCategory === g.id ? 'bg-slate-900 text-white' : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-100'}">
+          ${esc(g.short)}
+        </button>`).join('');
+
+      renderCatalog();
+      renderInspector();
+      renderCalendar();
+    }
+
+    function renderCatalog() {
+      const reg = getReg();
+      const query = (document.getElementById('course-search')?.value || '').trim().toLowerCase();
+      const hideConf = document.getElementById('chk-hide-conflict').checked;
+      const hideInelig = document.getElementById('chk-hide-ineligible').checked;
+
+      const groupsToRender = activeCategory === 'all' ? IMPORTANCE_GROUPS : IMPORTANCE_GROUPS.filter(g => g.id === activeCategory);
+      const html = groupsToRender.map(g => {
+        const rows = COURSES.filter(c => c.importance === g.id).filter(c => {
+          if (query) {
+            const hay = `${c.id} ${c.title} ${c.roleBadge} ${c.components.flatMap(k => k.sections.map(s => `${s.id} ${s.inst}`)).join(' ')}`.toLowerCase();
+            if (!hay.includes(query)) return false;
+          }
+          const elig = getEligibility(c);
+          if (hideInelig && !elig.ok) return false;
+          if (hideConf && !reg[c.id]) {
+            // Course is open if every component has at least 1 non-conflicting section
+            const allCompOpen = c.components.every(k => k.sections.some(s => !getConflict(c.id, k.key, s, false)));
+            if (!allCompOpen) return false;
+          }
+          return true;
+        });
+        if (!rows.length) return '';
+
+        const pickedInGrp = rows.filter(c => Boolean(reg[c.id])).length;
+        const isCollapsed = !query && activeCategory === 'all' && Boolean(collapsedGroups[g.id]);
+
+        return `
+          <div class="rounded-xl border border-slate-200 overflow-hidden bg-slate-50/60">
+            <button onclick="toggleGroup('${g.id}')" class="w-full px-3 py-2 bg-white hover:bg-slate-50 flex items-center justify-between gap-2 text-left ${isCollapsed ? '' : 'border-b border-slate-200'}">
+              <div class="flex items-center gap-1.5 min-w-0">
+                <span class="w-2 h-2 rounded-sm shrink-0 ${g.dot}"></span>
+                <span class="text-[11px] font-extrabold uppercase tracking-wide text-slate-800 truncate">${esc(g.title)}</span>
+                <span class="text-[10px] font-bold px-1.5 rounded-full bg-slate-100 text-slate-500">${rows.length}</span>
+                ${pickedInGrp ? `<span class="text-[10px] font-bold px-1.5 rounded-full bg-emerald-100 text-emerald-800">${pickedInGrp}✓</span>` : ''}
+              </div>
+              <span class="text-slate-400 text-xs font-bold shrink-0">${isCollapsed ? '▸' : '▾'}</span>
+            </button>
+            ${isCollapsed ? '' : `
+            <div class="divide-y divide-slate-100">
+              ${rows.map(c => {
+          const pm = PRIO_META[c.tier];
+          const isActive = activeCourseId === c.id;
+          const isReg = Boolean(reg[c.id]);
+          const elig = getEligibility(c);
+          const openMin = Math.min(...c.components.map(k => k.sections.filter(s => !getConflict(c.id, k.key, s, false)).length));
+          const regCodes = isReg ? Object.values(reg[c.id]).join('+') : '';
+
+          return `
+                  <button onclick="openCourseInInspector('${esc(c.id)}')"
+                    class="w-full px-2.5 py-2 text-left flex items-center justify-between gap-2 transition ${isActive ? 'bg-indigo-50/90 border-l-4 border-l-indigo-600' : 'bg-white hover:bg-slate-50 border-l-4 border-l-transparent'
+            }">
+                    <div class="min-w-0">
+                      <div class="flex items-center gap-1.5">
+                        <span class="text-xs font-extrabold text-slate-900">${esc(c.id)}</span>
+                        <span class="text-[9px] font-bold px-1 py-0.2 rounded border ${pm.pill}">${pm.short}</span>
+                        <span class="text-[10px] text-slate-500 font-semibold">${c.ects}e</span>
+                      </div>
+                      <div class="text-[11px] text-slate-600 truncate">${esc(c.title)}</div>
+                    </div>
+                    <div class="text-right shrink-0">
+                      ${isReg
+              ? `<span class="inline-block text-[10px] font-extrabold px-1.5 py-0.5 rounded bg-emerald-600 text-white">${esc(regCodes)}</span>`
+              : !elig.ok
+                ? `<span class="inline-block text-[9px] font-bold px-1.5 py-0.5 rounded bg-amber-100 text-amber-800">Locked</span>`
+                : `<span class="inline-block text-[10px] font-bold text-slate-500">${openMin} open</span>`
+            }
+                    </div>
+                  </button>`;
+        }).join('')}
+            </div>`}
+          </div>`;
+      }).join('');
+
+      document.getElementById('catalog-list').innerHTML = html || '<div class="text-xs text-slate-500 text-center py-8">No matching courses.</div>';
+    }
+
+    function renderInspector() {
+      const c = COURSES.find(x => x.id === activeCourseId) || COURSES[0];
+      const reg = getReg();
+      const isReg = Boolean(reg[c.id]);
+      const elig = getEligibility(c);
+      const pm = PRIO_META[c.tier];
+      const overCap = !isReg && (getTotalCredits() + c.ects > MAX_CREDITS);
+
+      // Check if draft differs from registered sections and has no conflicts
+      let hasDraftConflict = false;
+      let allDraftChosen = true;
+      let isModified = false;
+
+      c.components.forEach(comp => {
+        const sid = draftSel[comp.key];
+        const sec = comp.sections.find(s => s.id === sid);
+        if (!sec) allDraftChosen = false;
+        else if (getConflict(c.id, comp.key, sec, true)) hasDraftConflict = true;
+        if (!isReg || reg[c.id]?.[comp.key] !== sid) isModified = true;
+      });
+
+      const canSubmit = elig.ok && allDraftChosen && !hasDraftConflict && (!overCap || isReg);
+
+      document.getElementById('inspector-body').innerHTML = `
+        <!-- Selected Course Header -->
+        <div class="p-3 sm:p-4 bg-slate-50 border-b border-slate-200 space-y-2 shrink-0">
+          <div class="flex items-center justify-between gap-2 lg:hidden">
+            <button onclick="setMobileTab('catalog')" class="text-xs font-bold text-indigo-600 hover:underline">← All Courses</button>
+            <button onclick="setMobileTab('calendar')" class="text-xs font-bold text-slate-600 hover:underline">Calendar →</button>
+          </div>
+          <div>
+            <div class="text-[11px] font-bold uppercase tracking-wider text-slate-500">Selected Course:</div>
+            <div class="flex flex-wrap items-center gap-1.5 mt-0.5">
+              <h2 class="text-base sm:text-lg font-extrabold text-slate-900 leading-tight">${esc(c.id)} — ${esc(c.title)}</h2>
+            </div>
+            <div class="flex flex-wrap items-center gap-1.5 mt-1.5 text-[10px] font-bold">
+              <span class="px-2 py-0.5 rounded-full border ${pm.pill}">${pm.label}</span>
+              <span class="px-2 py-0.5 rounded-full bg-slate-200/80 text-slate-700">${c.usCr} US / ${c.ects} ECTS</span>
+              <span class="px-2 py-0.5 rounded-full bg-white border border-slate-300 text-slate-700">${esc(c.roleBadge)}</span>
+              <span class="px-2 py-0.5 rounded-full bg-white border border-slate-300 text-slate-600">Min ${c.minGrade}</span>
+            </div>
+          </div>
+
+          <!-- PreReq / CoReq / AntiReq Compact Grid -->
+          <div class="bg-white rounded-lg border border-slate-200 p-2 text-[11px] space-y-1">
+            <div><strong class="text-slate-700">PreReq:</strong> <span class="${c.prereqs.some(p => !taken.includes(p)) ? 'text-rose-700 font-semibold' : 'text-slate-600'}">${esc(c.prereqText)}</span></div>
+            <div class="flex flex-wrap gap-x-3 gap-y-0.5">
+              <span><strong class="text-slate-700">CoReq:</strong> <span class="text-slate-600">${esc(c.coreqText)}</span></span>
+              <span><strong class="text-slate-700">AntiReq:</strong> <span class="text-slate-600">${esc(c.antireqText)}</span></span>
+            </div>
+            <div class="text-[10px] text-slate-500"><strong>Priority Rule:</strong> ${esc(c.prioNote)}</div>
+          </div>
+
+          <!-- Preference Pills -->
+          <div class="flex flex-wrap items-center gap-1.5 text-[10px] font-bold pt-0.5">
+            <span class="text-slate-400">Fit Prefs:</span>
+            <button onclick="togglePref('compact')" class="px-2 py-0.5 rounded-full border ${prefs.compact ? 'bg-emerald-600 text-white border-emerald-600' : 'bg-white text-slate-600 border-slate-300'}">No big windows</button>
+            <button onclick="togglePref('no8am')" class="px-2 py-0.5 rounded-full border ${prefs.no8am ? 'bg-indigo-600 text-white border-indigo-600' : 'bg-white text-slate-600 border-slate-300'}">Avoid 8 AM</button>
+            <button onclick="togglePref('friLight')" class="px-2 py-0.5 rounded-full border ${prefs.friLight ? 'bg-violet-600 text-white border-violet-600' : 'bg-white text-slate-600 border-slate-300'}">Keep Fri light</button>
+          </div>
+        </div>
+
+        <!-- Component Radio Lists (Registrar Style) -->
+        <div class="flex-1 overflow-y-auto p-3 sm:p-4 space-y-4">
+          ${!elig.ok ? `<div class="p-2.5 rounded-lg bg-amber-50 border border-amber-300 text-amber-900 text-xs font-bold">⚠️ Locked: ${esc(elig.reason)}</div>` : ''}
+          ${c.components.map(comp => {
+        const scored = comp.sections.map(s => {
+          const conf = getConflict(c.id, comp.key, s, true);
+          const fit = conf ? null : evaluateSectionFit(c.id, s);
+          return { s, conf, fit };
+        });
+        const bestSc = Math.max(-999, ...scored.filter(x => x.fit).map(x => x.fit.score));
+
+        return `
+              <div class="space-y-1.5">
+                <div class="font-extrabold text-sm text-slate-900">${esc(comp.label)}</div>
+                <div class="space-y-1.5">
+                  ${scored.map(({ s, conf, fit }) => {
+          const isPicked = draftSel[comp.key] === s.id;
+          const isBest = fit && fit.score === bestSc && fit.score >= 70;
+          return `
+                      <label onmouseenter="setHoverPreview('${esc(c.id)}','${esc(comp.key)}','${esc(s.id)}')"
+                             onmouseleave="setHoverPreview(null)"
+                             class="flex items-start gap-2.5 p-2.5 rounded-xl border transition ${isPicked ? 'bg-indigo-50/75 border-indigo-400 ring-1 ring-indigo-400/30'
+              : isBest && !conf ? 'bg-emerald-50/70 border-emerald-300 hover:bg-emerald-50'
+                : 'bg-white border-slate-200 hover:bg-slate-50'
+            } ${conf ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'}">
+                        <input type="radio" name="insp-${esc(c.id)}-${esc(comp.key)}" ${isPicked ? 'checked' : ''} ${conf ? 'disabled' : ''}
+                          onchange="pickDraftSection('${esc(comp.key)}','${esc(s.id)}')"
+                          class="mt-1 w-4 h-4 text-emerald-600 shrink-0" />
+                        <div class="min-w-0 flex-1">
+                          <div class="flex flex-wrap items-center gap-1.5 text-xs">
+                            <span class="font-bold text-slate-900 ${conf ? 'line-through' : ''}">Section: ${esc(s.id)}</span>
+                            <span class="text-slate-500 font-medium">Cap: ${s.cap}</span>
+                            <span class="text-slate-600 truncate">• ${esc(s.inst)}</span>
+                            ${isBest && !conf ? `<span class="text-[9px] font-extrabold px-1.5 py-0.2 rounded bg-emerald-600 text-white">★ SUGGESTED</span>` : ''}
+                            ${conf ? `<span class="text-[9px] font-extrabold px-1.5 py-0.2 rounded bg-red-100 text-red-700">CONFLICT ${esc(conf)}</span>` : ''}
+                          </div>
+                          <div class="text-[11px] font-mono text-slate-700 mt-0.5">${esc(s.timePretty)}</div>
+                          <div class="text-[10px] text-slate-500 mt-0.5 flex flex-wrap items-center gap-2">
+                            <span>Room: ${esc(s.room)}</span>
+                            ${fit ? `<span class="font-bold ${fit.tone === 'good' ? 'text-emerald-700' : fit.tone === 'warn' ? 'text-amber-700' : 'text-slate-500'}">${fit.tone === 'good' ? '✓' : fit.tone === 'warn' ? '⏳' : '•'} ${esc(fit.note)}</span>` : ''}
+                          </div>
+                        </div>
+                      </label>`;
+        }).join('')}
+                </div>
+              </div>`;
+      }).join('')}
+        </div>
+
+        <!-- Sticky Registrar Footer Button (Green Register / Drop) -->
+        <div class="p-3 bg-white border-t border-slate-200 flex items-center gap-2 shrink-0">
+          <button ${!canSubmit ? 'disabled' : ''} onclick="registerDraftCourse()"
+            class="flex-1 min-h-[42px] px-4 py-2 rounded-lg font-extrabold text-sm shadow-xs transition ${!canSubmit ? 'bg-slate-200 text-slate-400 cursor-not-allowed'
+          : isReg && !isModified ? 'bg-emerald-100 text-emerald-800 border border-emerald-300'
+            : 'bg-[#16a34a] hover:bg-[#15803d] text-white'
+        }">
+            ${overCap && !isReg ? 'Exceeds 36 ECTS Max' : !elig.ok ? esc(elig.reason) : isReg && !isModified ? 'Registered ✓' : isReg ? 'Update Sections' : 'Register'}
+          </button>
+          ${isReg ? `<button onclick="dropCourse('${esc(c.id)}')" class="min-h-[42px] px-4 py-2 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 font-bold text-xs">Drop</button>` : ''}
+        </div>
+      `;
+    }
+
+    function renderCalendar() {
+      const reg = getReg();
+      const blocks = [];
+      const daySlots = { M: [], T: [], W: [], R: [], F: [] };
+
+      Object.entries(reg).forEach(([cid, compMap]) => {
+        const c = COURSES.find(x => x.id === cid);
+        if (!c) return;
+        c.components.forEach(comp => {
+          const sid = compMap[comp.key];
+          const sec = comp.sections.find(s => s.id === sid);
+          if (!sec) return;
+          sec.sessions.forEach(sess => {
+            sess.days.forEach(day => {
+              const blk = { cid, title: c.title, sid, room: sec.room, inst: sec.inst, tier: c.tier, day, start: sess.start, end: sess.end, ghost: false };
+              blocks.push(blk);
+              daySlots[day]?.push(blk);
+            });
+          });
+        });
+      });
+
+      // Ergonomics Stats
+      let idleMins = 0, campusMins = 0, freeDays = 0, minStart = Infinity, maxEnd = 0;
+      DAYS.forEach(d => {
+        const list = daySlots[d.id].slice().sort((a, b) => a.start - b.start);
+        if (!list.length) { freeDays++; return; }
+        minStart = Math.min(minStart, list[0].start);
+        maxEnd = Math.max(maxEnd, list[list.length - 1].end);
+        for (let i = 0; i < list.length; i++) {
+          campusMins += (list[i].end - list[i].start);
+          if (i > 0 && list[i].start > list[i - 1].end) idleMins += (list[i].start - list[i - 1].end);
+        }
+      });
+
+      document.getElementById('ergo-strip').innerHTML = Object.keys(reg).length ? `
+        <span class="px-2 py-0.5 rounded bg-slate-100 border border-slate-200 font-bold text-slate-700">Free Days: ${freeDays}/5</span>
+        <span class="px-2 py-0.5 rounded ${idleMins > 240 ? 'bg-amber-100 text-amber-800 border-amber-300' : 'bg-emerald-50 text-emerald-800 border-emerald-200'} border font-bold">Windows: ${fmtGap(idleMins)}/wk</span>
+        <span class="px-2 py-0.5 rounded bg-slate-100 border border-slate-200 font-semibold text-slate-600">Span: ${fmtMin(minStart)}–${fmtMin(maxEnd)} (${fmtGap(campusMins)} class)</span>
+      ` : '<span class="text-slate-400 font-medium">Pick any course from the left and click Register to build your week.</span>';
+
+      document.getElementById('registered-chips').innerHTML = Object.entries(reg).map(([cid, compMap]) => {
+        const c = COURSES.find(x => x.id === cid);
+        const pm = PRIO_META[c.tier];
+        return `
+          <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold border ${pm.pill}">
+            <button onclick="openCourseInInspector('${esc(cid)}')" class="hover:underline">${esc(cid)} ${esc(Object.values(compMap).join('+'))}</button>
+            <button onclick="dropCourse('${esc(cid)}')" class="hover:text-red-700 font-black">×</button>
+          </span>`;
+      }).join('');
+
+      // Ghost preview overlay when hovering sections in Inspector
+      if (hoverPreview) {
+        hoverPreview.sec.sessions.forEach(sess => {
+          sess.days.forEach(day => {
+            blocks.push({
+              cid: hoverPreview.courseId,
+              title: hoverPreview.title,
+              sid: hoverPreview.sec.id,
+              room: hoverPreview.sec.room,
+              tier: hoverPreview.tier,
+              day,
+              start: sess.start,
+              end: sess.end,
+              ghost: true
+            });
+          });
+        });
+      }
+
+      // Render Mobile Day-by-Day View
+      document.getElementById('cal-day-view').innerHTML = DAYS.map(d => {
+        const list = daySlots[d.id].slice().sort((a, b) => a.start - b.start);
+        return `
+          <div class="bg-white rounded-xl border border-slate-200 overflow-hidden shadow-2xs">
+            <div class="px-3 py-2 bg-slate-50 border-b border-slate-200 flex justify-between items-center">
+              <span class="font-extrabold text-xs uppercase tracking-wider text-slate-800">${d.full}</span>
+              <span class="text-[11px] font-bold text-slate-500">${list.length ? `${list.length} class${list.length > 1 ? 'es' : ''}` : 'Free Day ✨'}</span>
+            </div>
+            ${list.length ? `<div class="p-2 space-y-1.5">${list.map((b, idx) => {
+          const pm = PRIO_META[b.tier];
+          const gap = idx > 0 ? b.start - list[idx - 1].end : 0;
+          return `
+                ${gap >= 60 ? `<div class="text-[10px] text-center font-bold text-amber-700 bg-amber-50 rounded py-0.5">⏳ ${fmtGap(gap)} window</div>` : ''}
+                <div onclick="openCourseInInspector('${esc(b.cid)}');setMobileTab('inspector')" class="flex items-center justify-between gap-2 p-2 rounded-lg border border-l-4 ${pm.selected} ${pm.border} cursor-pointer">
+                  <div class="min-w-0">
+                    <div class="font-extrabold text-xs">${esc(b.cid)} (${esc(b.sid)}) — ${esc(b.title)}</div>
+                    <div class="text-[11px] opacity-85">${fmtMin(b.start)}–${fmtMin(b.end)} • ${esc(b.room)}</div>
+                  </div>
+                  <button onclick="event.stopPropagation();dropCourse('${esc(b.cid)}')" class="px-2 py-1 text-xs font-black rounded bg-black/5">×</button>
+                </div>`;
+        }).join('')}</div>` : ''}
+          </div>`;
+      }).join('');
+
+      // Render Week Grid (keeps 08:00 spacer block without clipped top text, aligned to the 09:00+ rows & header)
+      const calStartMin = DEFAULT_START_MIN;
+      const calEndMin = Math.min(22 * 60, Math.max(DEFAULT_END_MIN, ...blocks.map(b => Math.ceil(b.end / 60) * 60)));
+      const calTotalMin = calEndMin - calStartMin;
+      const hours = calTotalMin / 60;
+      document.getElementById('cal-yaxis').innerHTML =
+        `<div class="h-8 border-b border-slate-200 bg-slate-50 shrink-0"></div>` +
+        `<div class="flex-1 flex flex-col">` +
+        Array.from({ length: hours }, (_, i) => `
+          <div class="flex-1 relative border-b border-slate-200 last:border-0">
+            ${i === 0 ? '' : `<span class="absolute -top-2 right-1 text-[10px] font-bold text-slate-400 select-none">${fmtMin(calStartMin + i * 60)}</span>`}
+          </div>`).join('') +
+        `</div>`;
+
+      const gridLines = `<div class="absolute top-8 inset-x-0 bottom-0 flex flex-col pointer-events-none opacity-45">${Array.from({ length: hours }, () => '<div class="flex-1 border-b border-slate-300 border-dashed"></div>').join('')}</div>`;
+      document.getElementById('cal-grid').innerHTML = gridLines + DAYS.map(d => {
+        const dayBlocks = blocks.filter(b => b.day === d.id).map(b => {
+          const top = ((b.start - calStartMin) / calTotalMin) * 100;
+          const height = ((b.end - b.start) / calTotalMin) * 100;
+          const pm = PRIO_META[b.tier];
+          if (b.ghost) {
+            return `
+              <div class="pointer-events-none absolute left-1 right-1 rounded-md border-2 border-dashed p-1.5 overflow-hidden flex flex-col justify-start ${pm.ghost}"
+                style="top:${top}%;height:${height}%;z-index:20">
+                <div class="font-extrabold text-[10px] truncate">PREVIEW: ${esc(b.cid)} (${esc(b.sid)})</div>
+                <div class="text-[9px] font-bold mt-auto">${fmtMin(b.start)}-${fmtMin(b.end)}</div>
+              </div>`;
+          }
+          return `
+            <div onclick="openCourseInInspector('${esc(b.cid)}')"
+              class="group absolute left-1 right-1 rounded-md border border-l-4 p-1.5 overflow-hidden shadow-xs flex flex-col justify-start cursor-pointer hover:brightness-95 transition ${pm.selected} ${pm.border}"
+              style="top:${top}%;height:${height}%;z-index:10">
+              <div class="flex justify-between items-start gap-1">
+                <span class="font-extrabold text-[11px] leading-tight truncate">${esc(b.cid)}</span>
+                <button onclick="event.stopPropagation();dropCourse('${esc(b.cid)}')" class="opacity-70 group-hover:opacity-100 text-[11px] leading-none font-black px-1 rounded hover:bg-black/10 shrink-0">×</button>
+              </div>
+              <div class="font-medium text-[10px] leading-tight truncate opacity-90">${esc(b.title)}</div>
+              <div class="text-[9px] font-bold opacity-80 mt-auto flex justify-between bg-black/5 px-1 rounded">
+                <span>${esc(b.sid)}</span><span>${fmtMin(b.start)}-${fmtMin(b.end)}</span>
+              </div>
+            </div>`;
+        }).join('');
+        return `
+          <div class="flex-1 border-r border-slate-100 last:border-0 relative">
+            <div class="h-8 border-b border-slate-200 bg-slate-50 flex items-center justify-center font-bold text-slate-700 text-xs uppercase tracking-wider sticky top-0 z-20">${d.label}</div>
+            <div class="relative h-[calc(100%-2rem)] w-full overflow-hidden">${dayBlocks}</div>
+          </div>`;
+      }).join('');
+    }
+
+    openCourseInInspector('CSCI 270', false);
+  </script>
+</body>
+
+</html>
